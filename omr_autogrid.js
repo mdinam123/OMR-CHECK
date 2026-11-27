@@ -2,7 +2,7 @@
 // Input: gray (Float32Array or Uint8 array, length W*H, 0..255), W, H, cfg {blocks, rows, options, group}
 // Output: {gap, blocks:[[tl,tr,bl,br],...]} corners as [x,y] pixel coords in the input image, or null.
 // Works on a copy resampled to width 900 internally (all constants are tuned for that width).
-function omrAutoGrid(grayIn, Win, Hin, cfg) {
+function omrAutoGridCore(grayIn, Win, Hin, cfg) {
   const Bk = cfg.blocks, rows = cfg.rows, O = cfg.options, g = cfg.group || 0;
   // ---- resample to width 900
   const W = 900, sc = Win / W, H = Math.round(Hin / sc);
@@ -48,6 +48,7 @@ function omrAutoGrid(grayIn, Win, Hin, cfg) {
   const D = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) D[i] = G[i] / Math.max(bg[i], 1) < 0.55 ? 1 : 0;
   // ---- connected components (4-connectivity, like scipy default)
+  const comps = (D, keep) => {
   const lab = new Int32Array(W * H), stack = new Int32Array(W * H);
   const B = []; let nl = 0;
   for (let i = 0; i < W * H; i++) {
@@ -61,13 +62,30 @@ function omrAutoGrid(grayIn, Win, Hin, cfg) {
     const w = x1 - x0 + 1, h = y1 - y0 + 1;
     if (a < 8) continue;
     const asp = w / h, fill = a / (w * h);
-    if (asp > 0.6 && asp < 1.7 && fill > 0.5) B.push({ x: x0 + w / 2, y: y0 + h / 2, a });
+    if (keep(asp, fill, w, h)) B.push({ x: x0 + w / 2, y: y0 + h / 2, a, w, h });
   }
+  return B; };
+  // mode "all": every printed bubble (empty rings too), so blank questions still give the grid
+  const allMode = cfg.mode === "all";
+  let B;
+  if (allMode) {
+    const D2 = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) D2[i] = G[i] / Math.max(bg[i], 1) < 0.82 ? 1 : 0;
+    const C = comps(D2, (asp, fill, w, h) => asp > 0.7 && asp < 1.45 && w >= 5 && w <= 30 && fill > 0.25);
+    if (C.length < 30) return null;
+    // bubble size: the most common component width
+    const hist = new Array(32).fill(0); C.forEach((c) => hist[c.w]++);
+    let wm = 5; for (let k = 5; k < 31; k++) if (hist[k] + hist[k - 1] + hist[k + 1] > hist[wm] + hist[wm - 1] + hist[wm + 1]) wm = k;
+    const B0 = C.filter((c) => c.w >= 0.7 * wm && c.w <= 1.4 * wm && c.h >= 0.7 * wm && c.h <= 1.4 * wm);
+    // a bubble has a same-size neighbour in its row (drops timing marks and stray text)
+    if (cfg.pointsOnly) return { pts: B0.map((c) => [c.x * sc, c.y * sc]), wm: wm * sc };
+    B = B0.filter((c) => B0.some((e) => e !== c && Math.abs(e.y - c.y) < 0.35 * wm && Math.abs(e.x - c.x) > 1.1 * wm && Math.abs(e.x - c.x) < 3.2 * wm)).map((c) => ({ x: c.x, y: c.y, a: Math.PI * wm * wm / 4 }));
+  } else B = comps(D, (asp, fill) => asp > 0.6 && asp < 1.7 && fill > 0.5);
   if (B.length < 10) return null;
   const pct = (arr, p) => { const s = [...arr].sort((u, v) => u - v); const k = (s.length - 1) * p / 100, f = Math.floor(k), c = Math.ceil(k); return s[f] + (s[c] - s[f]) * (k - f); };
   const median = arr => pct(arr, 50);
   const areas = B.map(b => b.a), a75 = pct(areas, 75);
-  const A = median(areas.filter(v => v > a75));
+  const A = allMode ? areas[0] : median(areas.filter(v => v > a75));
   const M = B.filter(b => b.a > 0.55 * A && b.a < 2.2 * A);
   const d = Math.sqrt(A * 4 / Math.PI);
   const X = M.map(m => m.x), Y = M.map(m => m.y), n = M.length;
@@ -81,13 +99,23 @@ function omrAutoGrid(grayIn, Win, Hin, cfg) {
   const q25 = pct(dys, 25); const rp = median(dys.filter(v => v > 0.7 * q25 && v < 1.35 * q25));
   const linspace = (a, b, k) => Array.from({ length: k }, (_, i) => a + (b - a) * i / (k - 1));
   let best = null;
-  for (const gap of [1.0, 0.7, 0.5, 1.5, 0.0]) {
+  for (const gap of cfg.gaps || [1.0, 0.7, 0.5, 1.5, 0.0]) {
     const P = Array.from({ length: rows }, (_, i) => g ? i + Math.floor(i / g) * gap : i);
     const hgt = P[rows - 1] * rp; const ys = [...Y].sort((u, v) => u - v);
     let y0 = ys[0], bc = -1;
+    if (allMode) {
+      // the answer grid is the lowest bubble grid: find its last row, then the best window ending there
+      const need = Math.max(8, 0.5 * Bk * O); let ylast = null, skip = cfg.skip || 0, prev = null;
+      for (let t = ys.length - 1; t >= 0 && ylast == null; t--) { if (prev != null && prev - ys[t] < 0.6 * rp) continue;
+        let c = 0; for (const v of Y) if (Math.abs(v - ys[t]) < 0.4 * rp) c++;
+        if (c >= need) { if (skip-- <= 0) ylast = ys[t]; else prev = ys[t]; } }
+      if (ylast == null) continue;
+      for (const yy of ys) { if (yy < ylast - hgt - 0.8 * rp || yy > ylast - hgt + 0.8 * rp) continue;
+        let c = 0; for (const v of Y) if (v >= yy - 0.3 * rp && v <= yy + hgt + 0.3 * rp) c++; if (c > bc) { bc = c; y0 = yy; } }
+    } else
     for (const yy of ys) { let c = 0; for (const v of Y) if (v >= yy - 0.3 * rp && v <= yy + hgt + 0.3 * rp) c++; if (c > bc) { bc = c; y0 = yy; } }
     const sel = Y.map(v => v >= y0 - 0.5 * rp && v <= y0 + hgt + 0.5 * rp);
-    const selw = Y.map(v => v >= y0 - (g + 1.5) * rp && v <= y0 + hgt + (g + 1.5) * rp);
+    const mw = allMode ? 0.6 : g + 1.5; const selw = Y.map(v => v >= y0 - mw * rp && v <= y0 + hgt + mw * rp);
     const xs = X.filter((_, i) => sel[i]).sort((u, v) => u - v);
     if (xs.length < Bk * 3) continue;
     const gaps = xs.slice(1).map((v, i) => [v - xs[i], i]).sort((u, v) => v[0] - u[0]).slice(0, Bk - 1).map(z => z[1]).sort((u, v) => u - v);
@@ -151,4 +179,36 @@ function omrAutoGrid(grayIn, Win, Hin, cfg) {
   }
   return best;
 }
-if (typeof module !== 'undefined') module.exports = { omrAutoGrid };
+// Tries the filled marks and every printed bubble, and keeps the grid whose predicted bubbles land best on the bubbles printed on the sheet.
+function omrAutoGrid(grayIn, Win, Hin, cfg) {
+  let P = null; try { P = omrAutoGridCore(grayIn, Win, Hin, Object.assign({}, cfg, { mode: "all", pointsOnly: true })); } catch (e) {}
+  const runs = [];
+  if (P) runs.push(Object.assign({}, cfg, { mode: "all", skip: 0 }));
+  runs.push(Object.assign({}, cfg, { mode: "filled" }));
+  if (P) for (let k = 1; k < 3; k++) runs.push(Object.assign({}, cfg, { mode: "all", skip: k }));
+  let best = null;
+  for (const c of runs) {
+    if (best && best.cover >= 0.9) break;
+    let r = null; try { r = omrAutoGridCore(grayIn, Win, Hin, c); } catch (e) { r = null; }
+    if (!r) continue;
+    r.cover = P ? omrCoverage(r, P, cfg) : 0;
+    if (!best || r.cover > best.cover) best = r;
+  }
+  return best;
+}
+function omrCoverage(r, P, cfg) {
+  const O = cfg.options, rows = cfg.rows, g = cfg.group || 0, pts = P.pts; let hit = 0, tot = 0;
+  const cell = P.wm * 2, grid = new Map();
+  pts.forEach(([x, y]) => { const k = Math.floor(x / cell) + "," + Math.floor(y / cell); (grid.get(k) || grid.set(k, []).get(k)).push([x, y]); });
+  for (const [tl, tr, bl, br] of r.blocks) {
+    const Pr = Array.from({ length: rows }, (_, i) => (g ? i + Math.floor(i / g) * r.gap : i)), last = Pr[rows - 1] || 1;
+    const sx = Math.hypot(tr[0] - tl[0], tr[1] - tl[1]) / Math.max(1, O - 1), tol = Math.max(0.3 * sx, 0.45 * P.wm);
+    for (let i = 0; i < rows; i++) { const v = Pr[i] / last;
+      for (let o = 0; o < O; o++) { const u = o / Math.max(1, O - 1);
+        const x = (1 - v) * ((1 - u) * tl[0] + u * tr[0]) + v * ((1 - u) * bl[0] + u * br[0]), y = (1 - v) * ((1 - u) * tl[1] + u * tr[1]) + v * ((1 - u) * bl[1] + u * br[1]);
+        tot++; const cx = Math.floor(x / cell), cy = Math.floor(y / cell); let ok = false;
+        for (let a = -1; a <= 1 && !ok; a++) for (let b = -1; b <= 1 && !ok; b++) for (const [px, py] of grid.get(cx + a + "," + (cy + b)) || []) if (Math.hypot(px - x, py - y) < tol) { ok = true; break; }
+        if (ok) hit++; } } }
+  return tot ? hit / tot : 0;
+}
+if (typeof module !== 'undefined') module.exports = { omrAutoGrid, omrAutoGridCore, omrCoverage };
