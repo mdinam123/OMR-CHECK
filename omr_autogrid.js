@@ -78,7 +78,10 @@ function omrAutoGridCore(grayIn, Win, Hin, cfg) {
     let wm = 5; for (let k = 5; k < 31; k++) if (hist[k] + hist[k - 1] + hist[k + 1] > hist[wm] + hist[wm - 1] + hist[wm + 1]) wm = k;
     const B0 = C.filter((c) => c.w >= 0.7 * wm && c.w <= 1.4 * wm && c.h >= 0.7 * wm && c.h <= 1.4 * wm);
     // a bubble has a same-size neighbour in its row (drops timing marks and stray text)
-    if (cfg.pointsOnly) return { pts: B0.map((c) => [c.x * sc, c.y * sc]), wm: wm * sc };
+    if (cfg.pointsOnly) { // the bubbles, plus an integral image of darkness for scoring grids
+      const I = new Float64Array((W + 1) * (H + 1));
+      for (let y = 0; y < H; y++) { let rs = 0; for (let x = 0; x < W; x++) { rs += Math.max(0, 1 - G[y * W + x] / Math.max(bg[y * W + x], 1)); I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + rs; } }
+      return { pts: B0.map((c) => [c.x * sc, c.y * sc]), wm: wm * sc, I, W, H, sc }; }
     B = B0.filter((c) => B0.some((e) => e !== c && Math.abs(e.y - c.y) < 0.35 * wm && Math.abs(e.x - c.x) > 1.1 * wm && Math.abs(e.x - c.x) < 3.2 * wm)).map((c) => ({ x: c.x, y: c.y, a: Math.PI * wm * wm / 4 }));
   } else B = comps(D, (asp, fill) => asp > 0.6 && asp < 1.7 && fill > 0.5);
   if (B.length < 10) return null;
@@ -211,4 +214,71 @@ function omrCoverage(r, P, cfg) {
         if (ok) hit++; } } }
   return tot ? hit / tot : 0;
 }
-if (typeof module !== 'undefined') module.exports = { omrAutoGrid, omrAutoGridCore, omrCoverage };
+
+// Student detail grids of the MLS sheet, as positions relative to the answer frame:
+// origin = Q1 option A, u axis = to the last option of row 1 in the last block, v axis = down to the last row of block 1.
+const OMR_INFO_UV = {
+  name: { r: 26, c: 30, uv2: [[-2.5804, 0.0048], [-0.4062, 0.0048], [-2.3159, 1.0168], [-0.1416, 1.0168]], uv: [[-0.0464, -0.7427], [0.5692, -0.7345], [-0.0361, -0.0455], [0.5796, -0.0374]] },
+  set: { r: 4, c: 1, uv2: [[-0.2126, 0.0036], [-0.2126, 0.0036], [-0.1189, 0.3618], [-0.1189, 0.3618]], uv: [[0.6241, -0.7346], [0.6241, -0.7346], [0.6278, -0.4879], [0.6278, -0.4879]] },
+  roll: { r: 10, c: 7, uv: [[0.6845, -0.7363], [0.8634, -0.7339], [0.6882, -0.4896], [0.8671, -0.4872]] },
+  subj: { r: 10, c: 3, uv: [[0.9066, -0.7325], [0.977, -0.7316], [0.9102, -0.4899], [0.9806, -0.489]] },
+  mob: { r: 10, c: 10, uv: [[0.617, -0.3009], [0.9001, -0.2972], [0.6207, -0.0484], [0.9039, -0.0447]] },
+  tid: { r: 10, c: 2, uv: [[0.9421, -0.2983], [0.9908, -0.2976], [0.9458, -0.0466], [0.9945, -0.0459]] },
+};
+// Places each detail grid from the detected answer blocks, then slides and stretches it onto the printed bubbles.
+// Returns { key: [tl,tr,bl,br] } in input pixels, or null.
+function omrInfoGrids(grayIn, Win, Hin, cfg, blocks) {
+  if (!blocks || blocks.length < 2) return null;
+  let P = null; try { P = omrAutoGridCore(grayIn, Win, Hin, Object.assign({}, cfg, { mode: "all", pointsOnly: true })); } catch (e) {}
+  if (!P) return null;
+  const O = blocks[0][0], U = blocks[blocks.length - 1][1], V = blocks[0][2];
+  const map = ([u, v]) => [O[0] + u * (U[0] - O[0]) + v * (V[0] - O[0]), O[1] + u * (U[1] - O[1]) + v * (V[1] - O[1])];
+  const cell = P.wm * 2, grid = new Map();
+  P.pts.forEach(([x, y]) => { const k = Math.floor(x / cell) + "," + Math.floor(y / cell); (grid.get(k) || grid.set(k, []).get(k)).push([x, y]); });
+  const near = (x, y, tol) => { const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, py] of grid.get(cx + a + "," + (cy + b)) || []) if (Math.abs(px - x) < tol && Math.abs(py - y) < tol) return 1;
+    return 0; };
+  const out = {};
+  const fit = (k, q, span) => {
+    const f = OMR_INFO_UV[k];
+    const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const pts = (Q) => { const r = []; for (let i = 0; i < f.r; i++) { const v = f.r > 1 ? i / (f.r - 1) : 0, L = lerp(Q[0], Q[2], v), R = lerp(Q[1], Q[3], v);
+      for (let j = 0; j < f.c; j++) r.push(lerp(L, R, f.c > 1 ? j / (f.c - 1) : 0)); } return r; };
+    const rsp = Math.hypot(q[2][0] - q[0][0], q[2][1] - q[0][1]) / Math.max(1, f.r - 1);
+    const csp = f.c > 1 ? Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) / (f.c - 1) : rsp;
+    let tol = 0.35 * Math.min(rsp, csp), tol2 = tol;
+    const cx0 = (q[0][0] + q[3][0]) / 2, cy0 = (q[0][1] + q[3][1]) / 2;
+    const tf = (Q, dx, dy, sx, sy) => Q.map(([x, y]) => [cx0 + (x - cx0) * sx + dx, cy0 + (y - cy0) * sy + dy]);
+    // image score: dark inside each bubble, light at the paper between bubbles
+    const bm = (x, y, r) => { x /= P.sc; y /= P.sc; r = Math.max(1, r / P.sc);
+      const x0 = Math.max(0, Math.round(x - r)), x1 = Math.min(P.W, Math.round(x + r) + 1), y0 = Math.max(0, Math.round(y - r)), y1 = Math.min(P.H, Math.round(y + r) + 1);
+      if (x1 <= x0 || y1 <= y0) return 0; const w1 = P.W + 1;
+      return (P.I[y1 * w1 + x1] - P.I[y0 * w1 + x1] - P.I[y1 * w1 + x0] + P.I[y0 * w1 + x0]) / ((x1 - x0) * (y1 - y0)); };
+    const rb = 0.3 * Math.min(rsp, csp), rg = Math.max(1, 0.12 * Math.min(rsp, csp)), hx = 0.5 * csp, hy = 0.5 * rsp;
+    const score = (Q) => pts(Q).reduce((t, [x, y]) => t + bm(x, y, rb) - 0.25 * (bm(x - hx, y - hy, rg) + bm(x + hx, y - hy, rg) + bm(x - hx, y + hy, rg) + bm(x + hx, y + hy, rg)), 0);
+    let best = { s: -1, dx: 0, dy: 0, sx: 1, sy: 1 };
+    const step = 0.25 * Math.min(rsp, csp);
+    for (let dy = -span * rsp; dy <= span * rsp + 1e-9; dy += step) for (let dx = -span * csp; dx <= span * csp + 1e-9; dx += step) {
+      const s = score(tf(q, dx, dy, 1, 1)); if (s > best.s) best = { s, dx, dy, sx: 1, sy: 1 }; }
+    const b0 = { ...best }; tol2 = 0.22 * Math.min(rsp, csp); best.s = -1;
+    for (let sx = 0.86; sx <= 1.141; sx += 0.02) for (let sy = 0.86; sy <= 1.141; sy += 0.02)
+      for (let ddy = -0.5; ddy <= 0.5; ddy += 0.25) for (let ddx = -0.5; ddx <= 0.5; ddx += 0.25) {
+        const dx = b0.dx + ddx * csp, dy = b0.dy + ddy * rsp, s = score(tf(q, dx, dy, sx, sy));
+        if (s > best.s) best = { s, dx, dy, sx, sy }; }
+    // tilt: the right side may sit higher or lower, the bottom further left or right
+    let q1 = tf(q, best.dx, best.dy, best.sx, best.sy), bs = best.s, bq = q1;
+    for (let hy = -1; hy <= 1.001; hy += 0.25) for (let hx = -1; hx <= 1.001; hx += 0.25)
+      for (let ddy = -0.5; ddy <= 0.5; ddy += 0.25) for (let ddx = -0.5; ddx <= 0.5; ddx += 0.25) {
+        const Q = q1.map(([x, y], i) => [x + ddx * csp + (i >= 2 ? hx * csp : 0), y + ddy * rsp + (i % 2 ? hy * rsp : 0)]);
+        const s = score(Q); if (s > bs) { bs = s; bq = Q; } }
+    out[k] = { q: bq, cover: bs / (f.r * f.c) };
+  };
+  // the small boxed grids first, from the answer frame
+  for (const k of ["roll", "subj", "mob", "tid"]) fit(k, OMR_INFO_UV[k].uv.map(map), 2.5);
+  // name and set from the roll and mobile grids, which sit right beside them
+  const R0 = out.roll.q[0], M2 = out.mob.q[2], M3 = out.mob.q[3];
+  const map2 = ([u, v]) => [R0[0] + u * (M3[0] - M2[0]) + v * (M2[0] - R0[0]), R0[1] + u * (M3[1] - M2[1]) + v * (M2[1] - R0[1])];
+  for (const k of ["name", "set"]) fit(k, OMR_INFO_UV[k].uv2.map(map2), 1.6);
+  return out;
+}
+if (typeof module !== 'undefined') module.exports = { omrAutoGrid, omrAutoGridCore, omrCoverage, omrInfoGrids };
