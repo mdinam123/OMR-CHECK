@@ -231,7 +231,7 @@
             </div>
             <div class="x-secs" id="secs"></div>
             <p class="fineprint">Marks/Q is the mark for a correct answer in that subject; leave it empty to use the marking scheme's Correct.</p>
-            <div class="links"><button class="btn" id="addSec">Add subject</button><button class="btn" id="cfgSave">Save config</button><button class="btn" id="cfgLoad">Load config</button><input id="cfgFile" type="file" accept=".json,application/json" hidden /></div>
+            <div class="links"><button class="btn" id="addSec">Add subject</button><button class="btn" id="cfgSave">Save config</button><button class="btn" id="cfgLoad">Load config</button><button class="btn" id="cfgClear">Clear saved setup</button><input id="cfgFile" type="file" accept=".json,application/json" hidden /></div>
             <p class="x-msg" id="secMsg"></p>
             <details class="x-lay">
               <summary>Sheet layout: <span id="layTxt"></span></summary>
@@ -655,9 +655,31 @@ if (typeof module !== 'undefined') module.exports = { omrAutoGrid };
         const cm = (q) => { const s = secOf(q); return s && s.m != null ? s.m : mark().c; };
 
         // ---------- config: save / load as JSON ----------
+        const getCfg = () => ({ test: $("tName").value, date: $("eDate").value, marking: mark(), subjects: S.sec.map((s) => ({ name: s.n, questions: s.c, marksPerQuestion: s.m })),
+            layout: { preset: $("preset").value, options: +$("nO").value, blocks: +$("nB").value, rowsPerGroup: +$("rpg").value, gap: +$("gap").value }, key: S.key.map((k) => (k == null ? "" : L[k])).join(",") });
+        function applyCfg(c) {
+          $("tName").value = c.test || ""; $("eDate").value = c.date || ""; $("tName").dispatchEvent(new Event("input"));
+          if (c.marking) { $("mC").value = c.marking.c; $("mW").value = c.marking.w; $("mB").value = c.marking.b; }
+          if (c.layout) { $("preset").value = c.layout.preset === "custom" ? "custom" : "mls"; $("nO").value = c.layout.options; $("nB").value = c.layout.blocks; $("rpg").value = c.layout.rowsPerGroup; $("gap").value = c.layout.gap; }
+          if (Array.isArray(c.subjects) && c.subjects.length) S.sec = c.subjects.map((s) => ({ n: String(s.name || "Subject"), c: Math.max(1, parseInt(s.questions) || 1), m: s.marksPerQuestion == null ? null : +s.marksPerQuestion }));
+          if (typeof c.key === "string") S.key = c.key.split(",").map((x) => (L.indexOf(x) >= 0 && x ? L.indexOf(x) : null));
+          readSetup(true);
+        }
+        // the setup (key, marking, subjects, layout, test name) is kept in this browser until Clear saved setup
+        const LSK = "omrChecker.setup.v1";
+        const ls = { get() { try { return localStorage.getItem(LSK); } catch (e) { return null; } }, set(v) { try { localStorage.setItem(LSK, v); return true; } catch (e) { return false; } }, del() { try { localStorage.removeItem(LSK); } catch (e) {} } };
+        let lastSaved = null;
+        function autoSave() { const j = JSON.stringify(getCfg()); if (j !== lastSaved && ls.set(j)) lastSaved = j; }
+        $("cfgClear").addEventListener("click", () => {
+          ls.del(); lastSaved = null; S.key = []; S.sec = [{ n: "General", c: 150 }];
+          $("tName").value = ""; $("eDate").value = ""; $("tName").dispatchEvent(new Event("input"));
+          $("mC").value = 4; $("mW").value = -1; $("mB").value = 0;
+          $("preset").value = "mls"; $("nO").value = 4; $("nB").value = 5; $("rpg").value = 5; $("gap").value = 1;
+          readSetup(true); autoSave();
+          $("secMsg").textContent = "Saved setup cleared. Answer key, subjects and marking are reset.";
+        });
         $("cfgSave").addEventListener("click", () => {
-          const c = { test: $("tName").value, date: $("eDate").value, marking: mark(), subjects: S.sec.map((s) => ({ name: s.n, questions: s.c, marksPerQuestion: s.m })),
-            layout: { preset: $("preset").value, options: +$("nO").value, blocks: +$("nB").value, rowsPerGroup: +$("rpg").value, gap: +$("gap").value }, key: S.key.map((k) => (k == null ? "" : L[k])).join(",") };
+          const c = getCfg();
           dl(new Blob([JSON.stringify(c, null, 2)], { type: "application/json" }), safe(c.test || "OMR", "OMR") + "_config.json");
           $("secMsg").textContent = "Config saved as a JSON file.";
         });
@@ -666,12 +688,7 @@ if (typeof module !== 'undefined') module.exports = { omrAutoGrid };
           const f = e.target.files[0]; if (!f) return;
           try {
             const c = JSON.parse(await f.text());
-            $("tName").value = c.test || ""; $("eDate").value = c.date || ""; $("tName").dispatchEvent(new Event("input"));
-            if (c.marking) { $("mC").value = c.marking.c; $("mW").value = c.marking.w; $("mB").value = c.marking.b; }
-            if (c.layout) { $("preset").value = c.layout.preset === "custom" ? "custom" : "mls"; $("nO").value = c.layout.options; $("nB").value = c.layout.blocks; $("rpg").value = c.layout.rowsPerGroup; $("gap").value = c.layout.gap; }
-            if (Array.isArray(c.subjects) && c.subjects.length) S.sec = c.subjects.map((s) => ({ n: String(s.name || "Subject"), c: Math.max(1, parseInt(s.questions) || 1), m: s.marksPerQuestion == null ? null : +s.marksPerQuestion }));
-            if (typeof c.key === "string") S.key = c.key.split(",").map((x) => (L.indexOf(x) >= 0 && x ? L.indexOf(x) : null));
-            readSetup(true);
+            applyCfg(c);
             $("secMsg").textContent = "Config loaded from " + f.name + ". " + $("secMsg").textContent;
           } catch (err) { $("secMsg").innerHTML = bad("This file is not a valid config JSON."); }
           e.target.value = "";
@@ -1624,6 +1641,13 @@ if (typeof module !== 'undefined') module.exports = { omrAutoGrid };
         });
 
         readSetup();
+        // restore the saved setup, then keep saving it as it changes
+        (function () {
+          const j = ls.get();
+          if (j) { try { applyCfg(JSON.parse(j)); lastSaved = j; $("secMsg").textContent = "Saved setup restored (answer key, subjects and marking). " + $("secMsg").textContent; } catch (e) { ls.del(); } }
+          setInterval(autoSave, 1500);
+          window.addEventListener("beforeunload", autoSave);
+        })();
       })();
     </script>
   </body>
