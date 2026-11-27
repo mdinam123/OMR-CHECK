@@ -1,0 +1,1630 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OMR Scan &amp; Result Analyzer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" />
+    <link rel="stylesheet" href="hark.css" />
+    <link rel="stylesheet" href="hark-hero.css" />
+    <link rel="stylesheet" href="hark-charts.css" />
+    <style>
+      .x-form { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+      .x-field { display: flex; flex-direction: column; gap: 6px; font: var(--type-label); color: var(--text-secondary); }
+      .x-field input, .x-field select, .x-paste, .x-mark {
+        font: var(--type-body); color: var(--text-primary); background: var(--fill-primary-on);
+        border: 1px solid var(--stroke-primary); border-radius: var(--r-s); padding: 0 12px; min-height: var(--tap);
+      }
+      .x-field input { width: 120px; }
+      .x-field input[type="range"] { width: 180px; padding: 0; border: 0; accent-color: var(--fill-primary); }
+      .x-panel { background: var(--fill-tertiary); border-radius: var(--r-m); padding: 16px; display: grid; gap: 14px; }
+      #keyGrid { display: grid; gap: 4px; max-height: 420px; overflow: auto; }
+      .x-key { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 16px; }
+      .x-kgrp { border-bottom: 1px solid var(--stroke-secondary); }
+      .x-kgrp summary { font: var(--type-label); padding: 12px 0; cursor: pointer; }
+      .x-kgrp .x-key { padding-bottom: 12px; }
+      .x-krow { display: flex; align-items: center; gap: 4px; }
+      .x-krow b { font: var(--type-label); width: 34px; color: var(--text-secondary); }
+      .x-opt {
+        width: 30px; height: 30px; border-radius: var(--r-pill); border: 1px solid var(--stroke-primary);
+        background: var(--fill-primary-on); color: var(--text-primary); font: var(--type-tag); cursor: pointer;
+      }
+      .x-opt[aria-pressed="true"] { background: var(--fill-primary); color: var(--text-primary-on); border-color: var(--fill-primary); }
+      @media (pointer: coarse), (max-width: 599px) {
+        .x-opt { width: var(--tap); height: var(--tap); }
+        .x-krow { gap: 2px; }
+        .x-krow b { width: 30px; }
+        .x-key { grid-template-columns: 1fr; }
+      }
+      .x-paste { width: 100%; min-height: 72px; padding: 10px 12px; resize: vertical; }
+      .x-stage { border-radius: var(--r-m); overflow: hidden; background: var(--fill-tertiary); border: 1px solid var(--stroke-secondary); }
+      .x-stage canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+      .x-empty { padding: 48px 16px; text-align: center; font: var(--type-small); color: var(--text-secondary); }
+      .x-mark { min-height: 36px; padding: 0 8px; }
+      .x-ok { color: var(--fill-system-green); font-weight: var(--weight-bold); }
+      .x-bad { color: var(--fill-system-red); font-weight: var(--weight-bold); }
+      .x-msg { font: var(--type-small); color: var(--text-secondary); margin: 0; }
+      .x-tgt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 20px; font: var(--type-label); color: var(--text-secondary); }
+      .x-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--r-pill); background: var(--fill-tertiary); border: 1px solid var(--stroke-primary); }
+      .x-seg button { min-height: var(--tap); padding: 0 22px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-primary); font: var(--type-body); font-weight: var(--weight-medium); cursor: pointer; }
+      .x-seg button[aria-pressed="true"] { background: var(--fill-primary); color: var(--text-primary-on); }
+      .x-tabs { margin-bottom: 16px; flex-wrap: wrap; border-radius: var(--r-m); }
+      .x-adj { border-top: 1px solid var(--stroke-secondary); }
+      .x-adj summary, .x-lay summary { font: var(--type-label); padding: 12px 0; cursor: pointer; min-height: var(--tap); box-sizing: border-box; }
+      .x-adj > div { display: grid; gap: 14px; padding-bottom: 8px; }
+      .x-lay { font: var(--type-small); color: var(--text-secondary); }
+      .x-lay > div { padding-top: 8px; }
+      .x-rng { font: var(--type-label); color: var(--text-secondary); min-width: 96px; align-self: center; }
+      .x-go { display: grid; gap: 10px; justify-items: center; margin: 8px 0 48px; text-align: center; }
+      .x-go .x-big { min-height: 60px; padding: 0 48px; font: var(--type-heading); background: var(--fill-primary); color: var(--text-primary-on); border-color: var(--fill-primary); border-radius: var(--r-pill); }
+      .x-det { font-family: "Geist Mono", ui-monospace, monospace; font-size: var(--size-caption); line-height: 1.7; white-space: pre-wrap; word-break: break-word; margin: 0; max-height: 240px; overflow: auto; background: var(--fill-primary-on); border: 1px solid var(--stroke-secondary); border-radius: var(--r-s); padding: 12px; color: var(--text-primary); }
+      .x-crop { margin: 0; border-radius: var(--r-s); overflow: hidden; border: 1px solid var(--stroke-secondary); }
+      .x-crop canvas { display: block; width: 100%; height: auto; }
+      .x-crop figcaption { font: var(--type-caption); color: var(--text-secondary); padding: 8px 12px; }
+      #got { display: grid; gap: 24px; margin-bottom: 32px; }
+      #got[hidden] { display: none; }
+      .x-field input[type="file"] { max-width: 100%; }
+      .x-panel > *, #got > * { min-width: 0; max-width: 100%; }
+      .x-tabs { max-width: 100%; box-sizing: border-box; }
+      @media (max-width: 599px) {
+        .x-tabs { display: flex; }
+        .x-tabs button { flex: 1 1 auto; padding: 0 12px; }
+        .x-go .x-big { padding: 0 32px; }
+        .x-field input[type="range"] { width: 150px; }
+      }
+      .x-auto { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); }
+      .x-auto input { width: 18px; height: 18px; min-height: 0; padding: 0; }
+      .x-field input.x-sn, #tName, #stName { width: 180px; }
+      .x-secs { display: grid; gap: 10px; }
+      .x-bar { display: inline-block; vertical-align: middle; width: 64px; height: 6px; margin-right: 6px; border-radius: var(--r-pill); background: var(--stroke-secondary); overflow: hidden; }
+      .x-bar i { display: block; height: 100%; background: var(--fill-primary); }
+      .x-msg .x-bad { color: var(--text-primary); border-left: 3px solid var(--fill-system-red); padding-left: 8px; }
+      .x-sub { font: var(--type-heading); margin: 32px 0 12px; }
+      .x-share { display: grid; gap: 8px; margin-bottom: 24px; }
+      .x-wagrp { align-items: center; }
+      .x-walab { font: var(--type-label); color: var(--text-primary); }
+      .x-wa { display: inline-flex; align-items: center; gap: 6px; background: #25d366; border-color: #25d366; color: #062e1a; }
+      .x-wa:hover { background: #1fbd5a; border-color: #1fbd5a; }
+      .x-print { display: none; font: var(--type-body); margin: 0 0 16px; }
+      .x-drop { border: 1px dashed var(--stroke-primary); border-radius: var(--r-m); padding: 20px 16px; display: grid; gap: 12px; background: var(--fill-primary-on); }
+      .x-drop.is-over { border-color: var(--fill-primary); background: var(--fill-tertiary); }
+      .x-drop, .x-drop .x-form, .x-drop .x-field { min-width: 0; max-width: 100%; }
+      .x-drop select { max-width: 100%; }
+      .x-drop .x-field input[type="file"] { width: 100% !important; min-width: 0; box-sizing: border-box; }
+      .x-revi, .x-revi .x-krow, .x-filt .x-field { min-width: 0; max-width: 100%; }
+      .x-drop p { margin: 0; font: var(--type-small); color: var(--text-secondary); }
+      .x-qlist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 300px; overflow: auto; padding: 2px; }
+      .x-qa { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: var(--r-pill); border: 1px solid var(--stroke-primary); background: var(--fill-primary-on); font: var(--type-tag); }
+      .x-qa::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fill-system-green); flex: none; }
+      .x-qa[data-st="Unanswered"]::before { background: var(--stroke-primary); }
+      .x-qa[data-st="Multiple Marked"]::before, .x-qa[data-st="Invalid Mark"]::before { background: var(--fill-system-red); }
+      .x-qa[data-st="Needs Review"]::before { background: var(--fill-system-orange); }
+      .x-qa select { font: var(--type-tag); color: var(--text-primary); background: transparent; border: 0; min-height: 28px; max-width: 150px; }
+      .x-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font: var(--type-caption); color: var(--text-secondary); margin: 0; }
+      .x-rev { display: grid; gap: 12px; }
+      .x-revi { border: 1px solid var(--stroke-secondary); border-radius: var(--r-s); background: var(--fill-primary-on); padding: 12px; display: grid; gap: 10px; }
+      .x-revi canvas { display: block; width: 100%; max-width: 520px; height: auto; border-radius: 8px; border: 1px solid var(--stroke-secondary); }
+      .x-revi p { margin: 0; font: var(--type-small); }
+      .x-revi .x-krow { flex-wrap: wrap; gap: 6px; }
+      .x-revi .btn[aria-pressed="true"] { background: var(--fill-primary); color: var(--text-primary-on); border-color: var(--fill-primary); }
+      .x-hist { margin: 0; padding-left: 18px; font: var(--type-small); color: var(--text-secondary); max-height: 180px; overflow: auto; }
+      #rows tr.x-r-ok { background: color-mix(in srgb, var(--fill-system-green) 12%, transparent); }
+      #rows tr.x-r-bad { background: color-mix(in srgb, var(--fill-system-red) 12%, transparent); }
+      #rows tr.x-r-na { background: var(--fill-tertiary); }
+      #rows tr.x-r-ok td:nth-child(4) { color: var(--fill-system-green); font-weight: var(--weight-bold); }
+      #rows tr.x-r-bad td:nth-child(4) { color: var(--fill-system-red); font-weight: var(--weight-bold); }
+      .x-filt { margin-bottom: 12px; }
+      .x-filt select { padding: 0 8px; }
+      .x-filt input { width: 90px; }
+      @media print {
+        .nav, .hero, #sheet, #key, #subjects, #marking, .x-go, #got, .foot, #result .head__sub, .x-share { display: none !important; }
+        .x-print { display: block; }
+        .x-mark { appearance: none; border: 0; padding: 0; background: none; min-height: 0; }
+        .chart, tr, .cards > div { break-inside: avoid; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page" id="top">
+      <header class="nav glass" data-auto></header>
+      <main class="main">
+        <section class="hero">
+          <div class="hero__copy">
+            <p class="hero__eyebrow">Everything runs in your browser</p>
+            <h1>OMR Scan &amp; Result Analyzer</h1>
+            <p class="hero__sub">Upload the student's sheet and the answer key, set subjects and marking, then press Check OMR.</p>
+            <p class="hero__meta">Files are never uploaded · Multiple, invalid, unanswered and review marks never count as correct</p>
+          </div>
+        </section>
+
+        <section class="section" id="sheet" data-nav="Sheet">
+          <div class="head"><p class="head__eyebrow">Step 1</p><h2>Student OMR sheet</h2><p class="head__sub">A photo or a PDF. For a PDF, page 1 is read.</p></div>
+          <div class="x-panel">
+            <div class="x-drop" id="drop">
+              <p>Drop one or more sheet photos or PDFs here, or choose them.</p>
+              <div class="x-form">
+                <label class="x-field">Photos or PDFs <input id="stFile" type="file" multiple accept="image/*,application/pdf,.pdf" style="width:auto;padding-top:10px" /></label>
+                <label class="x-field">Scan with Camera <input id="stCam" type="file" accept="image/*" capture="environment" style="width:auto;padding-top:10px" /></label>
+              </div>
+              <div class="x-form" id="fRow" hidden>
+                <label class="x-field">Sheet shown <select id="fList"></select></label>
+                <div class="links"><button class="btn" id="analyzeAll">Analyze all</button></div>
+              </div>
+            </div>
+            <p class="fineprint">Keep the sheet flat, use even light and shoot straight from above. The answer grid is detected automatically from the filled bubbles on every sheet, including each one in Analyze all.</p>
+            <div class="links"><button class="btn" id="rotS">Rotate 90°</button></div>
+            <div class="x-stage"><canvas id="cvS" hidden></canvas><p class="x-empty" id="emptyS">The sheet appears here, with a ring on every bubble that will be read.</p></div>
+            <p class="x-msg" id="stMsg"></p>
+            <details class="x-adj" id="adjS">
+              <summary>Adjust alignment</summary>
+              <div>
+                <p class="fineprint">Drag the orange handles onto bubble centres: top-left on the first row's option A, top-right on its last option, bottom-left on the last row's option A, bottom-right on its last option. Teal handles frame the name, mobile and roll grids the same way. Auto-fit detects the grid again; if detection fails, it snaps roughly placed corners to the nearest bubbles.</p>
+                <div class="x-form">
+                  <div class="x-field">Bubble radius <span id="rV"></span>
+                    <span class="x-auto"><label class="x-auto"><input id="radAuto" type="checkbox" checked /> Auto</label><input id="rad" type="range" min="2" max="30" value="5" aria-label="Manual bubble radius" disabled /></span></div>
+                  <label class="x-field">Sensitivity <span id="sV"></span><input id="sen" type="range" min="5" max="100" value="30" /></label>
+                  <label class="x-auto x-field"><span><input id="readInfo" type="checkbox" checked /> Read name, roll and mobile</span></label>
+                </div>
+                <div class="links"><button class="btn" id="fitS">Auto-fit</button></div>
+              </div>
+            </details>
+            <div id="batch" hidden>
+              <h3>Batch results</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th scope="col">File</th><th scope="col">Final score</th><th scope="col">%</th><th scope="col">Correct</th><th scope="col">Incorrect</th><th scope="col">Unanswered</th><th scope="col">Multiple</th><th scope="col">Invalid</th><th scope="col">Review</th></tr></thead>
+                  <tbody id="bRows"></tbody>
+                </table>
+              </div>
+              <div class="links"><button class="btn" id="bCsv">Download batch CSV</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="key" data-nav="Key">
+          <div class="head"><p class="head__eyebrow">Step 2</p><h2>Answer key</h2><p class="head__sub">Upload a filled key OMR sheet, upload a file, or type it in.</p></div>
+          <div class="x-seg x-tabs" role="tablist" aria-label="Answer key source">
+            <button type="button" role="tab" data-tab="omr" aria-pressed="true" aria-selected="true">Upload key OMR</button>
+            <button type="button" role="tab" data-tab="file" aria-pressed="false" aria-selected="false">Upload file</button>
+            <button type="button" role="tab" data-tab="type" aria-pressed="false" aria-selected="false">Type/paste</button>
+          </div>
+          <div class="x-panel">
+            <div data-pane="omr" role="tabpanel">
+              <div class="x-panel" style="padding:0">
+                <label class="x-field">Key OMR photo or PDF <input id="keyOmr" type="file" accept="image/*,application/pdf,.pdf" style="width:auto;padding-top:10px" /></label>
+                <p class="fineprint">Read with the same scanner and layout as the student sheet. It is read when you press Check OMR, or now with Read key.</p>
+                <div class="x-stage"><canvas id="cvK" hidden></canvas><p class="x-empty" id="emptyK">The key sheet appears here.</p></div>
+                <div class="links"><button class="btn" id="keyScan">Read key</button><button class="btn" id="rotK">Rotate 90°</button></div>
+                <details class="x-adj" id="adjK">
+                  <summary>Adjust alignment</summary>
+                  <div>
+                    <p class="fineprint">The grid is detected automatically when the key loads; press Auto-fit to detect it again. If detection fails, drag the orange handles onto the corner bubbles of each block.</p>
+                    <div class="links"><button class="btn" id="fitK">Auto-fit</button></div>
+                  </div>
+                </details>
+              </div>
+            </div>
+            <div data-pane="file" role="tabpanel" hidden>
+              <label class="x-field">Excel, CSV, TXT or PDF with text
+                <input id="keyFile" type="file" accept=".xlsx,.xls,.csv,.txt,.pdf" style="width:auto;padding-top:10px" /></label>
+              <p class="fineprint">Formats such as 1-A, 2-C or ABCD… are read. For a scanned key sheet, use Upload key OMR.</p>
+            </div>
+            <div data-pane="type" role="tabpanel" hidden>
+              <div class="x-panel" style="padding:0">
+                <div class="x-key" id="keyGrid"></div>
+                <textarea class="x-paste" id="paste" placeholder="ABCDDACB...  or  1-A, 2-C, 3-B"></textarea>
+                <div class="links"><button class="btn" id="fill">Fill</button><button class="btn" id="clearKey">Clear key</button></div>
+              </div>
+            </div>
+            <p class="x-msg" id="keyMsg"></p>
+          </div>
+        </section>
+
+        <section class="section" id="subjects" data-nav="Subjects">
+          <div class="head"><p class="head__eyebrow">Step 3</p><h2>Subjects</h2><p class="head__sub">Questions run in order: the first subject starts at Q1. The total sets the number of questions.</p></div>
+          <div class="x-panel">
+            <div class="x-form">
+              <label class="x-field">Test name <input id="tName" type="text" placeholder="Mock Test 1" /></label>
+              <label class="x-field">Exam date <input id="eDate" type="date" style="width:auto" /></label>
+            </div>
+            <div class="x-secs" id="secs"></div>
+            <p class="fineprint">Marks/Q is the mark for a correct answer in that subject; leave it empty to use the marking scheme's Correct.</p>
+            <div class="links"><button class="btn" id="addSec">Add subject</button><button class="btn" id="cfgSave">Save config</button><button class="btn" id="cfgLoad">Load config</button><input id="cfgFile" type="file" accept=".json,application/json" hidden /></div>
+            <p class="x-msg" id="secMsg"></p>
+            <details class="x-lay">
+              <summary>Sheet layout: <span id="layTxt"></span></summary>
+              <div class="x-form">
+                <label class="x-field">Preset
+                  <select id="preset"><option value="mls" selected>MLS 150Q (5 × 30, groups of 5, A–D)</option><option value="custom">Custom</option></select></label>
+                <label class="x-field">Options
+                  <select id="nO"><option value="4">4 (A–D)</option><option value="5">5 (A–E)</option></select></label>
+                <label class="x-field">Column blocks <input id="nB" type="number" min="1" max="20" value="5" /></label>
+                <label class="x-field">Rows per group <input id="rpg" type="number" min="0" max="50" value="5" /></label>
+                <label class="x-field">Group gap <input id="gap" type="number" min="0" max="3" step="0.05" value="1" /></label>
+              </div>
+              <p class="fineprint">Questions are numbered down each block, then the next block. Rows per group and gap (in row heights) cover boxed groups such as 1–5, 6–10; 0 means evenly spaced.</p>
+            </details>
+          </div>
+        </section>
+
+        <section class="section" id="marking" data-nav="Marking">
+          <div class="head"><p class="head__eyebrow">Step 2</p><h2>Marking scheme</h2></div>
+          <div class="x-panel">
+            <div class="x-form">
+              <label class="x-field">Correct <input id="mC" type="number" step="any" value="4" /></label>
+              <label class="x-field">Negative per wrong <input id="mW" type="number" step="any" value="-1" /></label>
+              <label class="x-field">Unanswered <input id="mB" type="number" step="any" value="0" /></label>
+            </div>
+            <div class="links" id="presets">
+              <button class="btn" data-p="4,-1">+4/−1</button>
+              <button class="btn" data-p="2,-0.5">+2/−0.5</button>
+              <button class="btn" data-p="2,-0.66">+2/−0.66</button>
+              <button class="btn" data-p="1,0">+1/0</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="x-go">
+          <button class="btn x-big" id="check">Check OMR</button>
+          <p class="x-msg" id="scanMsg" aria-live="polite">Reads the student sheet, and the key sheet if one was uploaded.</p>
+        </div>
+
+        <section class="section" id="result" data-nav="Result">
+          <div class="head"><h2 id="rTitle">Result</h2><p class="head__sub">If a bubble was misread, change Marked in the question table; the score and analysis update instantly.</p></div>
+          <div id="got" hidden>
+            <div class="x-panel">
+              <h3>Student details (read from OMR)</h3>
+              <div class="x-form">
+                <label class="x-field">Name <input id="stName" type="text" /></label>
+                <label class="x-field">Roll No. <input id="stRoll" type="text" /></label>
+                <label class="x-field">Mobile <input id="stMob" type="tel" /></label>
+              </div>
+              <figure class="x-crop"><canvas id="crop"></canvas><figcaption>Top of the sheet, to check the fields against</figcaption></figure>
+            </div>
+            <div class="x-panel">
+              <h3>Detected answers</h3>
+              <p class="x-legend"><span class="x-qa" data-st="A">Answer</span><span class="x-qa" data-st="Needs Review">Needs Review</span><span class="x-qa" data-st="Multiple Marked">Multiple / Invalid</span><span class="x-qa" data-st="Unanswered">Unanswered</span></p>
+              <div class="x-qlist" id="det"></div>
+              <p class="fineprint">Change any answer here; the score, review list and analysis update at once.</p>
+              <div class="links"><button class="btn" id="copyDet">Copy all</button><button class="btn" id="dTxt">Download TXT</button><button class="btn" id="dCsv">Download CSV</button></div>
+              <details class="x-adj">
+                <summary>Answer key list</summary>
+                <div><pre class="x-det" id="detK"></pre><div class="links"><button class="btn" id="copyKey">Copy</button></div></div>
+              </details>
+            </div>
+            <div class="x-panel">
+              <h3>Review <span class="pill" id="revN">0</span></h3>
+              <p class="fineprint">Questions marked Needs Review, Multiple Marked or Invalid Mark. Accept keeps the reading; pick an option and press Correct to change it.</p>
+              <div class="x-rev" id="rev"></div>
+              <details class="x-adj">
+                <summary>Correction history</summary>
+                <div><ol class="x-hist" id="hist"><li>No corrections yet.</li></ol></div>
+              </details>
+            </div>
+          </div>
+          <p class="x-print" id="pInfo"></p>
+          <section class="stats">
+            <div class="stat"><span class="stat__fig" id="sScore">–</span><span class="stat__label">Final score</span></div>
+            <div class="stat"><span class="stat__fig" id="sG">–</span><span class="stat__label">Score before deduction</span></div>
+            <div class="stat"><span class="stat__fig" id="sP">–</span><span class="stat__label">Percentage</span></div>
+            <div class="stat"><span class="stat__fig" id="sNeg">–</span><span class="stat__label">Negative deduction</span></div>
+            <div class="stat"><span class="stat__fig" id="sA">–</span><span class="stat__label">Accuracy</span></div>
+          </section>
+          <section class="stats">
+            <div class="stat"><span class="stat__fig" id="sC">–</span><span class="stat__label">Correct</span></div>
+            <div class="stat"><span class="stat__fig" id="sW">–</span><span class="stat__label">Incorrect</span></div>
+            <div class="stat"><span class="stat__fig" id="sB">–</span><span class="stat__label">Unanswered</span></div>
+            <div class="stat"><span class="stat__fig" id="sM">–</span><span class="stat__label">Multiple</span></div>
+            <div class="stat"><span class="stat__fig" id="sI">–</span><span class="stat__label">Invalid</span></div>
+            <div class="stat"><span class="stat__fig" id="sR">–</span><span class="stat__label">Review</span></div>
+            <div class="stat"><span class="stat__fig" id="sT">–</span><span class="stat__label">Attempted</span></div>
+          </section>
+          <div id="ana" hidden>
+            <h3 class="x-sub">Subject-wise</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th scope="col">Subject</th><th scope="col">Correct</th><th scope="col">Wrong</th><th scope="col">Blank</th><th scope="col">Flagged</th><th scope="col">Marks</th><th scope="col">Out of</th><th scope="col">Accuracy</th><th scope="col">Score %</th></tr></thead>
+                <tbody id="secRows"></tbody>
+              </table>
+            </div>
+            <p class="fineprint">Accuracy = correct / (correct + wrong). Flagged = multiple, invalid or needs review; these score 0.</p>
+            <figure class="chart">
+              <figcaption class="chart__cap">Subject-wise score<small>Marks as % of out of, per subject</small></figcaption>
+              <div class="chart__canvas"><canvas id="secChart" role="img" aria-label="Score percent for each subject"></canvas></div>
+            </figure>
+            <h3 class="x-sub">Feedback</h3>
+            <div class="prose"><ul id="fb"></ul></div>
+            <h3 class="x-sub">Subject cards</h3>
+            <div class="cards" id="wrongs"></div>
+            <h3 class="x-sub">Question-wise comparison</h3>
+          </div>
+          <div class="x-form x-filt">
+            <label class="x-field">Subject <select id="fSub"><option value="">All</option></select></label>
+            <label class="x-field">Status <select id="fSt"><option value="">All</option><option>Correct</option><option>Incorrect</option><option>Unanswered</option><option>Multiple Marked</option><option>Invalid Mark</option><option>Needs Review</option><option>No key</option></select></label>
+            <label class="x-field">Q number <input id="fQ" type="number" min="1" /></label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Q</th><th scope="col">Student</th><th scope="col">Correct</th><th scope="col">Status</th><th scope="col">Marks</th></tr></thead>
+              <tbody id="rows"><tr><td colspan="5" class="muted">Results appear here after Check OMR.</td></tr></tbody>
+            </table>
+          </div>
+          <p class="fineprint">Out of counts only questions that have a key. Multiple Marked, Invalid Mark (cross/dot) and Needs Review score 0 and never count as correct; Unanswered takes the Unanswered mark.</p>
+          <h3 class="x-sub">Download and share</h3>
+          <div class="x-share" aria-label="Download / Share">
+            <div class="links">
+              <button class="btn" id="dPdfDl">Download PDF</button>
+              <button class="btn" id="dPdf">Print</button>
+              <button class="btn" id="dXls">Excel</button>
+              <button class="btn" id="dPng">Image</button>
+              <button class="btn" id="dShare">Share</button>
+              <button class="btn" id="dSave">Save student</button>
+              <button class="btn" id="dCls">Class Excel (0)</button>
+            </div>
+            <div class="links x-wagrp" role="group" aria-label="Share on WhatsApp" id="wa">
+              <span class="x-walab">Share on WhatsApp</span>
+              <button class="btn x-wa" data-wa="pdf"><svg class="x-wai" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 1.8a8.2 8.2 0 1 1-4.2 15.3l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 0 1 12 3.8zM8.6 7.2c.2 0 .4 0 .6.4l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.5.9 1.2 1.7 2.1 2.3.4.3.8.5 1.2.6.2.1.3 0 .5-.1l.6-.8c.2-.2.3-.2.5-.1l1.8.9c.2.1.4.2.4.3.1.2.1.9-.2 1.5-.3.6-1.3 1.1-1.8 1.1-.5.1-1 .2-3.2-.7-2.7-1.1-4.4-3.9-4.5-4.1-.1-.2-1.1-1.4-1.1-2.7 0-1.3.7-1.9.9-2.2.3-.3.6-.4.8-.4z"/></svg>WhatsApp – PDF</button>
+              <button class="btn x-wa" data-wa="xls"></button>
+              <button class="btn x-wa" data-wa="png"></button>
+            </div>
+            <p class="x-msg" id="shMsg">Download PDF saves a report file; Print opens your browser's print dialog.</p>
+            <div class="links"><button class="btn" id="next">Next student</button></div>
+          </div>
+        </section>
+      </main>
+      <footer class="foot">
+        <p>OMR Answer Checker · data stays only in this page's memory.</p>
+        <nav aria-label="Back to sections" data-auto></nav>
+        <a class="badge" href="https://hark.com/" target="_blank" rel="noopener"><span class="hark-mark"></span><span>built by hark</span></a>
+      </footer>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="hark.js"></script>
+    <script src="chart.js"></script>
+    <script src="datalabels.js"></script>
+    <script src="hark-charts.js"></script>
+    <script>
+// OMR auto grid detection. Finds the answer blocks from the filled marks, so no manual corner dragging is needed.
+// Input: gray (Float32Array or Uint8 array, length W*H, 0..255), W, H, cfg {blocks, rows, options, group}
+// Output: {gap, blocks:[[tl,tr,bl,br],...]} corners as [x,y] pixel coords in the input image, or null.
+// Works on a copy resampled to width 900 internally (all constants are tuned for that width).
+function omrAutoGrid(grayIn, Win, Hin, cfg) {
+  const Bk = cfg.blocks, rows = cfg.rows, O = cfg.options, g = cfg.group || 0;
+  // ---- resample to width 900
+  const W = 900, sc = Win / W, H = Math.round(Hin / sc);
+  const G = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const sx = Math.min(Win - 1, Math.floor(x * sc)), sy = Math.min(Hin - 1, Math.floor(y * sc));
+    G[y * W + x] = grayIn[sy * Win + sx];
+  }
+  // ---- box filters (separable, clamped edges, like scipy 'nearest')
+  function box(src, r, op) { // op: 'mean' | 'max'
+    const tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+    const pass = (inp, outp, horiz) => {
+      const n = horiz ? W : H, m = horiz ? H : W;
+      for (let j = 0; j < m; j++) {
+        for (let i = 0; i < n; i++) {
+          let acc = op === 'max' ? -1e9 : 0;
+          for (let k = -r; k <= r; k++) {
+            let ii = Math.min(n - 1, Math.max(0, i + k));
+            const v = horiz ? inp[j * W + ii] : inp[ii * W + j];
+            if (op === 'max') { if (v > acc) acc = v; } else acc += v;
+          }
+          const val = op === 'max' ? acc : acc / (2 * r + 1);
+          if (horiz) outp[j * W + i] = val; else outp[i * W + j] = val;
+        }
+      }
+    };
+    pass(src, tmp, true); pass(tmp, out, false); return out;
+  }
+  // faster running mean
+  function meanBox(src, r) {
+    const tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) { let s = 0; const row = y * W;
+      for (let k = -r; k <= r; k++) s += src[row + Math.min(W - 1, Math.max(0, k))];
+      for (let x = 0; x < W; x++) { tmp[row + x] = s / (2 * r + 1);
+        s += src[row + Math.min(W - 1, x + r + 1)] - src[row + Math.max(0, x - r)]; } }
+    for (let x = 0; x < W; x++) { let s = 0;
+      for (let k = -r; k <= r; k++) s += tmp[Math.min(H - 1, Math.max(0, k)) * W + x];
+      for (let y = 0; y < H; y++) { out[y * W + x] = s / (2 * r + 1);
+        s += tmp[Math.min(H - 1, y + r + 1) * W + x] - tmp[Math.max(0, y - r) * W + x]; } }
+    return out;
+  }
+  let bg = meanBox(G, 12); bg = box(bg, 12, 'max'); bg = meanBox(bg, 25);
+  const D = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) D[i] = G[i] / Math.max(bg[i], 1) < 0.55 ? 1 : 0;
+  // ---- connected components (4-connectivity, like scipy default)
+  const lab = new Int32Array(W * H), stack = new Int32Array(W * H);
+  const B = []; let nl = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!D[i] || lab[i]) continue;
+    nl++; let sp = 0; stack[sp++] = i; lab[i] = nl;
+    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, a = 0;
+    while (sp) { const p = stack[--sp]; const x = p % W, y = (p / W) | 0; a++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      const nb = [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1];
+      for (const q of nb) if (q >= 0 && D[q] && !lab[q]) { lab[q] = nl; stack[sp++] = q; } }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (a < 8) continue;
+    const asp = w / h, fill = a / (w * h);
+    if (asp > 0.6 && asp < 1.7 && fill > 0.5) B.push({ x: x0 + w / 2, y: y0 + h / 2, a });
+  }
+  if (B.length < 10) return null;
+  const pct = (arr, p) => { const s = [...arr].sort((u, v) => u - v); const k = (s.length - 1) * p / 100, f = Math.floor(k), c = Math.ceil(k); return s[f] + (s[c] - s[f]) * (k - f); };
+  const median = arr => pct(arr, 50);
+  const areas = B.map(b => b.a), a75 = pct(areas, 75);
+  const A = median(areas.filter(v => v > a75));
+  const M = B.filter(b => b.a > 0.55 * A && b.a < 2.2 * A);
+  const d = Math.sqrt(A * 4 / Math.PI);
+  const X = M.map(m => m.x), Y = M.map(m => m.y), n = M.length;
+  // ---- row pitch from vertical neighbours
+  let dys = [];
+  for (let i = 0; i < n; i++) { let best = 1e9;
+    for (let j = 0; j < n; j++) { const dx = Math.abs(X[j] - X[i]), dy = Y[j] - Y[i];
+      if (dx < 0.6 * d && dy > 0.8 * d && dy < 4 * d && dy < best) best = dy; }
+    if (best < 1e9) dys.push(best); }
+  if (dys.length < 5) return null;
+  const q25 = pct(dys, 25); const rp = median(dys.filter(v => v > 0.7 * q25 && v < 1.35 * q25));
+  const linspace = (a, b, k) => Array.from({ length: k }, (_, i) => a + (b - a) * i / (k - 1));
+  let best = null;
+  for (const gap of [1.0, 0.7, 0.5, 1.5, 0.0]) {
+    const P = Array.from({ length: rows }, (_, i) => g ? i + Math.floor(i / g) * gap : i);
+    const hgt = P[rows - 1] * rp; const ys = [...Y].sort((u, v) => u - v);
+    let y0 = ys[0], bc = -1;
+    for (const yy of ys) { let c = 0; for (const v of Y) if (v >= yy - 0.3 * rp && v <= yy + hgt + 0.3 * rp) c++; if (c > bc) { bc = c; y0 = yy; } }
+    const sel = Y.map(v => v >= y0 - 0.5 * rp && v <= y0 + hgt + 0.5 * rp);
+    const selw = Y.map(v => v >= y0 - (g + 1.5) * rp && v <= y0 + hgt + (g + 1.5) * rp);
+    const xs = X.filter((_, i) => sel[i]).sort((u, v) => u - v);
+    if (xs.length < Bk * 3) continue;
+    const gaps = xs.slice(1).map((v, i) => [v - xs[i], i]).sort((u, v) => v[0] - u[0]).slice(0, Bk - 1).map(z => z[1]).sort((u, v) => u - v);
+    const edges = [xs[0] - 1, ...gaps.map(c => (xs[c] + xs[c + 1]) / 2), xs[xs.length - 1] + 1];
+    const bl = [];
+    for (let b = 0; b < Bk; b++) { const bx = [], by = [];
+      for (let i = 0; i < n; i++) if (selw[i] && X[i] > edges[b] && X[i] < edges[b + 1]) { bx.push(X[i]); by.push(Y[i]); }
+      bl.push([bx, by]); }
+    if (bl.some(z => z[0].length < 3)) continue;
+    const spans = bl.filter(z => z[0].length > 5).map(z => pct(z[0], 95) - pct(z[0], 5));
+    if (!spans.length) continue;
+    const sx = median(spans) / (O - 1);
+    const xsearch = (bx, by, lo, hi, sxfix) => {
+      let bb = null; const ym = by.reduce((s, v) => s + v, 0) / by.length;
+      const sxs = sxfix ? [sxfix] : linspace(0.55 * sx, 1.2 * sx, 40);
+      for (const kx of linspace(-0.12, 0.12, 13)) {
+        const f = bx.map((v, i) => v - kx * (by[i] - ym)); const fmin = Math.min(...f), fmax = Math.max(...f);
+        for (const sxx of sxs) {
+          const a = lo == null ? fmin - sxx : lo, b = hi == null ? fmax : hi;
+          for (let x0 = a; x0 < b; x0 += sxx / 10) { let s = 0;
+            for (const fv of f) { const o = Math.round((fv - x0) / sxx); if (o < 0 || o > O - 1) continue; const dd = (fv - x0 - sxx * o) / (0.12 * sxx); s += Math.exp(-dd * dd); }
+            if (!bb || s > bb[0]) bb = [s, sxx, x0, kx]; } } }
+      return { sx: bb[1], x0: bb[2], kx: bb[3], ym };
+    };
+    const ysearch = (by, lo, hi, syfix) => {
+      let bb = null; const sys = syfix ? [syfix] : linspace(0.85 * rp, 1.15 * rp, 25);
+      const bmin = Math.min(...by), bmax = Math.max(...by);
+      for (const sy of sys) { const a = lo == null ? bmin - 2 * rp : lo, b = hi == null ? bmax : hi;
+        for (let yy0 = a; yy0 < b; yy0 += rp / 8) {
+          const ry = P.map(p => yy0 + sy * p); let s = 0; const hit = new Uint8Array(rows);
+          for (const v of by) { let md = 1e9;
+            for (let r = 0; r < rows; r++) { const dd = Math.abs(v - ry[r]); if (dd < md) md = dd; if (dd < 0.35 * sy) hit[r] = 1; }
+            const z = md / (0.18 * rp); s += Math.exp(-z * z); }
+          let empty = 0; for (let r = 0; r < rows; r++) if (!hit[r]) empty++;
+          s -= 0.3 * empty;
+          if (!bb || s > bb[0]) bb = [s, yy0, sy]; } }
+      return { score: bb[0], y0: bb[1], sy: bb[2] };
+    };
+    const F = bl.map(([bx, by]) => Object.assign(xsearch(bx, by), ysearch(by)));
+    const robust = (xv, yv, tol) => { let bb = null; const k = xv.length;
+      for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+        const m = (yv[j] - yv[i]) / (xv[j] - xv[i] || 1e-9), c = yv[i] - m * xv[i];
+        const inl = yv.map((v, t) => Math.abs(v - (m * xv[t] + c)) < tol); const cnt = inl.filter(Boolean).length;
+        if (!bb || cnt > bb.cnt) bb = { inl, m, c, cnt }; }
+      // least squares on inliers
+      const ix = xv.filter((_, t) => bb.inl[t]), iy = yv.filter((_, t) => bb.inl[t]);
+      if (ix.length >= 2) { const mx = ix.reduce((s, v) => s + v, 0) / ix.length, my = iy.reduce((s, v) => s + v, 0) / iy.length;
+        let num = 0, den = 0; ix.forEach((v, t) => { num += (v - mx) * (iy[t] - my); den += (v - mx) ** 2; });
+        if (den > 0) { bb.m = num / den; bb.c = my - bb.m * mx; } }
+      return bb; };
+    const sxm = median(F.map(f => f.sx)), sym = median(F.map(f => f.sy));
+    let rb = robust(F.map((_, i) => i), F.map(f => f.x0), 0.4 * sxm);
+    F.forEach((f, b) => { if (!rb.inl[b] || Math.abs(f.sx - sxm) > 0.08 * sxm) {
+      const p = rb.m * b + rb.c; Object.assign(f, xsearch(bl[b][0], bl[b][1], p - 0.5 * sxm, p + 0.5 * sxm, sxm)); } });
+    rb = robust(F.map(f => f.x0), F.map(f => f.y0), 1.5 * sym);
+    F.forEach((f, b) => { if (!rb.inl[b]) { const p = rb.m * f.x0 + rb.c; Object.assign(f, ysearch(bl[b][1], p - 1.5 * sym, p + 1.5 * sym, sym)); } });
+    let score = 0; const blocks = F.map(f => { score += f.score;
+      const pt = (r, o) => { const y = f.y0 + f.sy * P[r]; return [(f.x0 + f.sx * o + f.kx * (y - f.ym)) * sc, y * sc]; };
+      return [pt(0, 0), pt(0, O - 1), pt(rows - 1, 0), pt(rows - 1, O - 1)]; });
+    if (!best || score > best.score) best = { score, gap, blocks };
+  }
+  return best;
+}
+if (typeof module !== 'undefined') module.exports = { omrAutoGrid };
+    </script>
+    <script>
+      (function () {
+        const $ = (id) => document.getElementById(id);
+        const L = "ABCDE", MAXQ = 1000, GRP = 50;
+        const frag = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content; };
+        const S = { n: 150, o: 4, b: 5, g: 5, gap: 1, cap: 30, key: [], ans: null, keyRaw: null, scanned: false };
+        const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || "#888";
+        // two scanners, the student sheet and the key sheet, each with its own image, handles and tracked rings
+        function mkScan(id, adj, empty) {
+          const cv = $(id), base = document.createElement("canvas");
+          return { cv, ctx: cv.getContext("2d"), base, bctx: base.getContext("2d", { willReadFrequently: true }), adj: $(adj), empty: $(empty), G: null, img: false, h: [], pos: null, info: null, ipos: null, done: false, drag: null };
+        }
+        const SS = mkScan("cvS", "adjS", "emptyS"), SK = mkScan("cvK", "adjK", "emptyK");
+        let K = SS; // the scanner being sampled
+
+        // ---------- setup ----------
+        // MLS sheets always have 30 rows per block, even when the test uses fewer questions
+        function perBlock() { return S.cap || Math.ceil(S.n / S.b); }
+        function blockQs(b) { const p = perBlock(), s = b * p; return [s, Math.min(S.n, s + p)]; }
+        // MLS preset: measured handle fractions (TL, TR, BL, BR) per block
+        const MLS = [
+          [0.111, 0.323, 0.190, 0.323, 0.086, 0.650, 0.167, 0.650],
+          [0.285, 0.323, 0.364, 0.323, 0.267, 0.652, 0.350, 0.652],
+          [0.469, 0.322, 0.549, 0.322, 0.461, 0.654, 0.545, 0.654],
+          [0.656, 0.320, 0.739, 0.320, 0.655, 0.657, 0.743, 0.657],
+          [0.846, 0.319, 0.931, 0.319, 0.858, 0.660, 0.948, 0.660],
+        ];
+        function defH() {
+          if (S.cap && S.b === 5) return MLS.map((a) => [0, 2, 4, 6].map((k) => ({ x: a[k], y: a[k + 1] })));
+          const out = [];
+          for (let b = 0; b < S.b; b++) {
+            const w = 1 / S.b, x0 = (b + 0.2) * w, x1 = (b + 0.8) * w;
+            out.push([{ x: x0, y: 0.1 }, { x: x1, y: 0.1 }, { x: x0, y: 0.92 }, { x: x1, y: 0.92 }]);
+          }
+          return out;
+        }
+        function initHandles() { SS.h = defH(); SK.h = defH(); SS.pos = SK.pos = null; }
+        // student detail grids (MLS defaults), handles TL, TR, BL, BR as fractions of the photo
+        const DIG = "0123456789";
+        const INFO = {
+          name: { r: 26, c: 30, ch: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", h: [[0.116, 0.091], [0.582, 0.088], [0.103, 0.303], [0.586, 0.301]] },
+          mob: { r: 10, c: 10, ch: DIG, h: [[0.612, 0.22], [0.848, 0.22], [0.612, 0.301], [0.848, 0.301]] },
+          roll: { r: 10, c: 7, ch: DIG, h: [[0.681, 0.086], [0.818, 0.086], [0.681, 0.161], [0.818, 0.161]] },
+        };
+        function initInfo() { SS.info = {}; for (const k in INFO) SS.info[k] = INFO[k].h.map(([x, y]) => ({ x, y })); SS.ipos = null; }
+        initInfo();
+        function readSetup(force) {
+          const tot = S.sec.reduce((t, s) => t + s.c, 0), n = Math.max(1, Math.min(MAXQ, tot || 1));
+          S.over = $("preset").value === "mls" && n > 150;
+          if (S.over) $("preset").value = "custom";
+          const mls = $("preset").value === "mls";
+          const o = parseInt($("nO").value);
+          const b = Math.max(1, Math.min(20, n, parseInt($("nB").value) || 1));
+          const gp = parseFloat($("gap").value);
+          S.g = Math.max(0, Math.min(50, parseInt($("rpg").value) || 0)); S.gap = gp >= 0 && gp <= 3 ? gp : 0.7;
+          $("nB").value = b; $("rpg").value = S.g; $("gap").value = S.gap;
+          const bChanged = b !== S.b || mls !== !!S.cap;
+          S.n = n; S.o = o; S.b = b; S.cap = mls ? 30 : 0;
+          S.key = Array.from({ length: n }, (_, i) => (S.key[i] != null && S.key[i] < o ? S.key[i] : null));
+          const reset = force || bChanged || !SS.h.length;
+          if (reset) initHandles();
+          S.ans = null; S.keyRaw = null; S.scanned = false; SS.pos = SK.pos = null; SK.done = false;
+          $("got").hidden = true;
+          $("layTxt").textContent = (mls ? "MLS 150Q" : "Custom") + ` · ${o} options · ${b} blocks`;
+          buildSec(); buildKey(); draw(); render();
+          // the layout changed under a loaded sheet: detect its grid again
+          if (reset && !S.batching) [[SS, "stMsg"], [SK, "keyMsg"]].forEach(([k, m]) => { if (k.img) detect(k, $(m)).then((ok) => { if (ok != null) $(m).textContent = ok ? "Answer grid detected for the new layout." : NOGRID; }); });
+        }
+        ["nO", "nB", "rpg", "gap"].forEach((id) => $(id).addEventListener("change", () => { $("preset").value = "custom"; readSetup(); }));
+        $("preset").addEventListener("change", (e) => {
+          if (e.target.value === "mls") {
+            $("nO").value = 4; $("nB").value = 5; $("rpg").value = 5; $("gap").value = 1;
+            if (S.sec.reduce((t, s) => t + s.c, 0) > 150) S.sec = [{ n: "General", c: 150 }];
+          }
+          readSetup(true);
+        });
+        $("tName").addEventListener("input", (e) => { $("rTitle").textContent = "Result" + (e.target.value.trim() ? " · " + e.target.value.trim() : ""); });
+
+        // ---------- subjects: name + count, ranges run on from Q1 ----------
+        S.sec = [{ n: "General", c: 150 }]; S.secOk = true;
+        const esc = (s) => s.replace(/[&<>"]/g, (c) => "&#" + c.charCodeAt(0) + ";");
+        const total = () => S.sec.reduce((t, s) => t + s.c, 0);
+        function ranges() { let q = 1; S.sec.forEach((s) => { s.f = q; s.t = q + s.c - 1; q += s.c; }); }
+        function buildSec() {
+          ranges();
+          $("secs").innerHTML = S.sec.map((s, i) => `<div class="x-form"><label class="x-field">Subject <input class="x-sn" value="${esc(s.n)}" /></label><label class="x-field">Questions <input class="x-sc" type="number" min="1" max="${MAXQ}" value="${s.c}" /></label><label class="x-field">Marks/Q <input class="x-sm" type="number" step="any" style="width:90px" placeholder="${mark().c}" value="${s.m != null ? s.m : ""}" /></label><span class="x-rng">Q${s.f}–${s.t}</span><button class="btn" data-rm="${i}"${S.sec.length < 2 ? " disabled" : ""}>Remove</button></div>`).join("");
+          checkSec();
+        }
+        function checkSec() {
+          const tot = total();
+          S.secOk = tot <= MAXQ;
+          $("secMsg").innerHTML = !S.secOk ? `<span class="x-bad">The total is ${tot}; the most is ${MAXQ}.</span>`
+            : `${S.sec.length} subject${S.sec.length > 1 ? "s" : ""} · ${tot} questions · ${fmt(S.sec.reduce((t, s) => t + s.c * (s.m != null ? s.m : mark().c), 0))} total marks.` + (S.over ? " More than 150 questions, so the layout switched to Custom; check Sheet layout and the handles." : "");
+        }
+        function readSec() {
+          const rs = [...$("secs").children];
+          S.sec = rs.map((r) => { const v = r.querySelector(".x-sm").value.trim(); return { n: r.querySelector(".x-sn").value.trim() || "Subject", c: Math.max(1, parseInt(r.querySelector(".x-sc").value) || 1), m: v === "" || isNaN(+v) ? null : +v }; });
+          ranges();
+          rs.forEach((r, i) => (r.querySelector(".x-rng").textContent = `Q${S.sec[i].f}–${S.sec[i].t}`));
+          checkSec();
+        }
+        $("secs").addEventListener("input", () => { readSec(); render(); });
+        $("secs").addEventListener("change", (e) => { if (e.target.classList.contains("x-sc")) { readSec(); if (Math.min(MAXQ, total()) !== S.n) readSetup(); } });
+        $("secs").addEventListener("click", (e) => { const i = e.target.dataset.rm; if (i == null) return; S.sec.splice(+i, 1); readSetup(); });
+        $("addSec").addEventListener("click", () => { S.sec.push({ n: "Subject " + (S.sec.length + 1), c: 10 }); readSetup(); });
+
+        // ---------- marking ----------
+        const mark = () => ({ c: +$("mC").value || 0, w: +$("mW").value || 0, b: +$("mB").value || 0 });
+        ["mC", "mW", "mB"].forEach((id) => $(id).addEventListener("input", () => { checkSec(); render(); }));
+        // correct mark for question q: its subject's Marks/Q, else the scheme's Correct
+        const secOf = (q) => S.sec.find((s) => q + 1 >= s.f && q + 1 <= s.t);
+        const cm = (q) => { const s = secOf(q); return s && s.m != null ? s.m : mark().c; };
+
+        // ---------- config: save / load as JSON ----------
+        $("cfgSave").addEventListener("click", () => {
+          const c = { test: $("tName").value, date: $("eDate").value, marking: mark(), subjects: S.sec.map((s) => ({ name: s.n, questions: s.c, marksPerQuestion: s.m })),
+            layout: { preset: $("preset").value, options: +$("nO").value, blocks: +$("nB").value, rowsPerGroup: +$("rpg").value, gap: +$("gap").value }, key: S.key.map((k) => (k == null ? "" : L[k])).join(",") };
+          dl(new Blob([JSON.stringify(c, null, 2)], { type: "application/json" }), safe(c.test || "OMR", "OMR") + "_config.json");
+          $("secMsg").textContent = "Config saved as a JSON file.";
+        });
+        $("cfgLoad").addEventListener("click", () => $("cfgFile").click());
+        $("cfgFile").addEventListener("change", async (e) => {
+          const f = e.target.files[0]; if (!f) return;
+          try {
+            const c = JSON.parse(await f.text());
+            $("tName").value = c.test || ""; $("eDate").value = c.date || ""; $("tName").dispatchEvent(new Event("input"));
+            if (c.marking) { $("mC").value = c.marking.c; $("mW").value = c.marking.w; $("mB").value = c.marking.b; }
+            if (c.layout) { $("preset").value = c.layout.preset === "custom" ? "custom" : "mls"; $("nO").value = c.layout.options; $("nB").value = c.layout.blocks; $("rpg").value = c.layout.rowsPerGroup; $("gap").value = c.layout.gap; }
+            if (Array.isArray(c.subjects) && c.subjects.length) S.sec = c.subjects.map((s) => ({ n: String(s.name || "Subject"), c: Math.max(1, parseInt(s.questions) || 1), m: s.marksPerQuestion == null ? null : +s.marksPerQuestion }));
+            if (typeof c.key === "string") S.key = c.key.split(",").map((x) => (L.indexOf(x) >= 0 && x ? L.indexOf(x) : null));
+            readSetup(true);
+            $("secMsg").textContent = "Config loaded from " + f.name + ". " + $("secMsg").textContent;
+          } catch (err) { $("secMsg").innerHTML = bad("This file is not a valid config JSON."); }
+          e.target.value = "";
+        });
+        $("presets").addEventListener("click", (e) => {
+          const p = e.target.dataset.p; if (!p) return;
+          const [c, w] = p.split(","); $("mC").value = c; $("mW").value = w; $("mB").value = 0; render();
+        });
+
+        // ---------- key ----------
+        // over 200 questions the key shows in collapsible groups of 50
+        function buildKey() {
+          const big = S.n > 200, step = big ? GRP : S.n;
+          let h = "";
+          for (let s = 0; s < S.n; s += step) {
+            let g = "";
+            for (let q = s; q < Math.min(S.n, s + step); q++) {
+              g += `<div class="x-krow"><b>${q + 1}</b>`;
+              for (let o = 0; o < S.o; o++) g += `<button class="x-opt" data-q="${q}" data-o="${o}" aria-pressed="${S.key[q] === o}" aria-label="Q${q + 1} ${L[o]}">${L[o]}</button>`;
+              g += "</div>";
+            }
+            h += big ? `<details class="x-kgrp" data-s="${s}"${s ? "" : " open"}><summary></summary><div class="x-key">${g}</div></details>` : `<div class="x-key">${g}</div>`;
+          }
+          $("keyGrid").replaceChildren(frag(h));
+          keyCount();
+        }
+        function keyCount() {
+          const n = (a, b) => S.key.slice(a, b).filter((k) => k != null).length;
+          $("keyGrid").querySelectorAll(".x-kgrp").forEach((d) => {
+            const s = +d.dataset.s, e = Math.min(S.n, s + GRP);
+            d.firstChild.textContent = `Q${s + 1}–${e} · ${n(s, e)} / ${e - s} filled`;
+          });
+          $("keyMsg").textContent = `${n(0, S.n)} / ${S.n} key answers filled.`;
+        }
+        $("keyGrid").addEventListener("click", (e) => {
+          const d = e.target.dataset; if (d.q == null) return;
+          const q = +d.q, o = +d.o;
+          S.key[q] = S.key[q] === o ? null : o;
+          e.target.parentNode.querySelectorAll(".x-opt").forEach((b) => b.setAttribute("aria-pressed", S.key[q] === +b.dataset.o));
+          keyCount(); render(); draw();
+        });
+        function parseKey(t, file) {
+          t = t.toUpperCase();
+          const pairs = [...t.matchAll(/(\d+)\s*[-:.=),]?\s*([A-E])(?![A-Z])/g)];
+          let count = 0;
+          if (pairs.length) {
+            pairs.forEach((m) => { const q = +m[1] - 1, o = L.indexOf(m[2]); if (q >= 0 && q < S.n && o < S.o) { S.key[q] = o; count++; } });
+          } else {
+            const ch = (file ? t.split(/[\s,;]+/).filter((w) => /^[A-E]+$/.test(w)).join("") : t).replace(/[\s,;]/g, "");
+            for (let i = 0; i < ch.length && i < S.n; i++) { const o = L.indexOf(ch[i]); S.key[i] = o >= 0 && o < S.o ? o : null; if (S.key[i] != null) count++; }
+          }
+          buildKey(); render(); draw();
+          return count;
+        }
+        $("fill").addEventListener("click", () => {
+          const count = parseKey($("paste").value);
+          $("keyMsg").textContent = `${count} answers filled. ` + $("keyMsg").textContent;
+        });
+
+        // ---------- key upload ----------
+        const kMsg = (h, bad) => { $("keyMsg").innerHTML = bad ? `<span class="x-bad">${esc(h)}</span>` : esc(h); };
+        async function inflate(b, f) {
+          const r = new Blob([b]).stream().pipeThrough(new DecompressionStream(f)).getReader(), parts = [];
+          try { for (;;) { const { done, value } = await r.read(); if (done) break; parts.push(value); } } catch (e) {}
+          return new Uint8Array(await new Blob(parts).arrayBuffer());
+        }
+        function unzip(buf) {
+          const v = new DataView(buf), u8 = new Uint8Array(buf), z = {};
+          let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+          if (e < 0) throw "This .xlsx file looks invalid. Save it as .csv and upload again.";
+          let p = v.getUint32(e + 16, true);
+          for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+            const m = v.getUint16(p + 10, true), cs = v.getUint32(p + 20, true), fl = v.getUint16(p + 28, true), off = v.getUint32(p + 42, true);
+            const lo = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true), raw = u8.subarray(lo, lo + cs);
+            z[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + fl))] = () => (m ? inflate(raw, "deflate-raw") : raw);
+            p += 46 + fl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+          }
+          return z;
+        }
+        async function xlsxRows(buf) {
+          const z = unzip(buf), P = (s) => new DOMParser().parseFromString(s || "<a/>", "application/xml");
+          const get = async (n) => (z[n] ? new TextDecoder().decode(await z[n]()) : "");
+          const ss = [...P(await get("xl/sharedStrings.xml")).getElementsByTagName("si")].map((s) => s.textContent);
+          const sh = z["xl/worksheets/sheet1.xml"] ? "xl/worksheets/sheet1.xml" : Object.keys(z).find((k) => /^xl\/worksheets\/[^/]+\.xml$/.test(k));
+          if (!sh) throw "No sheet found in this Excel file.";
+          return [...P(await get(sh)).getElementsByTagName("row")].map((r) => {
+            const out = [];
+            [...r.getElementsByTagName("c")].forEach((c, i) => {
+              const ref = (c.getAttribute("r") || "").replace(/\d/g, ""), col = ref ? [...ref].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1 : i;
+              const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0];
+              out[col] = (t === "s" ? ss[+(v && v.textContent)] : t === "inlineStr" ? c.textContent : v && v.textContent) || "";
+            });
+            return out;
+          });
+        }
+        function xlsRows(t) {
+          const d = new DOMParser().parseFromString(t, "text/html"), tr = [...d.querySelectorAll("tr")];
+          if (tr.length) return tr.map((r) => [...r.cells].map((c) => c.textContent));
+          return [...d.getElementsByTagName("row")].map((r) => [...r.getElementsByTagName("cell")].map((c) => c.textContent));
+        }
+        function rowsKey(rows) {
+          rows = rows.map((r) => Array.from(r, (x) => String(x ?? "").trim().replace(/^"|"$/g, "").toUpperCase()));
+          const cols = [...Array(Math.max(0, ...rows.map((r) => r.length))).keys()];
+          const n = (c, re) => rows.filter((r) => re.test(r[c] || "")).length;
+          const best = (list, f) => list.reduce((b, c) => (f(c) > (b < 0 ? 0 : f(b)) ? c : b), -1);
+          let a = -1, q = -1;
+          const h = rows.findIndex((r) => r.some((x) => /^(ANSWER ?)?KEY$|^ANS(WER)?$/.test(x)));
+          if (h >= 0) {
+            const r = rows[h]; a = r.findIndex((x) => /KEY$/.test(x)); if (a < 0) a = r.findIndex((x) => /^ANS/.test(x));
+            q = r.findIndex((x) => /^(Q|Q\.? ?NO\.?|QNO|QUESTION( NO\.?)?|S\.? ?NO\.?)$/.test(x)); rows = rows.slice(h + 1);
+          }
+          if (a < 0) a = best(cols, (c) => n(c, /^[A-E]$/));
+          if (q < 0) q = best(cols.filter((c) => c !== a), (c) => (rows.some((r) => +r[c] > 5) ? n(c, /^\d+$/) : 0));
+          if (a < 0) a = best(cols.filter((c) => c !== q), (c) => n(c, /^[1-5]$/));
+          if (a < 0) return 0;
+          const ans = (x = "") => (/^[A-E]$/.test(x) ? x : /^[1-5]$/.test(x) ? L[x - 1] : "");
+          return parseKey(q >= 0 ? rows.map((r) => (/^\d+$/.test(r[q] || "") && ans(r[a]) ? r[q] + "-" + ans(r[a]) : "")).join("\n") : rows.map((r) => ans(r[a])).join(""), 1);
+        }
+        async function pdfText(buf) {
+          const u8 = new Uint8Array(buf), dec = (b) => new TextDecoder("latin1").decode(b), s = dec(u8), re = /stream\r?\n/g, out = [];
+          const un = (x) => x.replace(/\\(\d{1,3}|[\s\S])/g, (_, c) => (/\d/.test(c) ? String.fromCharCode(parseInt(c, 8)) : { n: "\n", r: "\n", t: " " }[c] ?? c));
+          const strs = (x) => (x.match(/\((?:[^()\\]|\\[\s\S])*\)/g) || []).map((p) => un(p.slice(1, -1))).join("");
+          let m;
+          while ((m = re.exec(s))) {
+            const st = m.index + m[0].length, en = s.indexOf("endstream", st); if (en < 0) break;
+            re.lastIndex = en + 9;
+            const d = s.slice(Math.max(0, m.index - 400), m.index), k = d.lastIndexOf("obj"), pre = k < 0 ? d : d.slice(k);
+            if (/\/Subtype\s*\/Image/.test(pre)) continue;
+            const t = /FlateDecode/.test(pre) ? dec(await inflate(u8.subarray(st, en), "deflate")) : s.slice(st, en);
+            for (const x of t.matchAll(/\[((?:[^\]\\]|\\[\s\S])*)\]\s*TJ|(\((?:[^()\\]|\\[\s\S])*\))\s*(?:Tj|'|")/g)) out.push(strs(x[1] || x[2]));
+          }
+          return out.join(" ");
+        }
+        $("keyFile").addEventListener("change", async (e) => {
+          const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+          const ext = (f.name.split(".").pop() || "").toLowerCase();
+          kMsg("Reading file…");
+          try {
+            let c = 0;
+            if (f.type.startsWith("image/")) throw "For a photo of a filled key sheet, use the Upload key OMR tab.";
+            if (/^(xlsx|pdf)$/.test(ext) && !window.DecompressionStream) throw "This browser can't open this file. Use a recent Chrome or Edge, or paste the key.";
+            if (ext === "pdf") { c = parseKey(await pdfText(await f.arrayBuffer()), 1); if (!c) throw "This PDF has no readable text. If it is a scanned key sheet, use the Upload key OMR tab, or paste the key."; }
+            else if (ext === "xlsx") c = rowsKey(await xlsxRows(await f.arrayBuffer()));
+            else if (ext === "xls") { const t = await f.text(); if (!/<\s*(table|tr|row)\b/i.test(t)) throw "Please save this file as .xlsx or .csv and upload again."; c = rowsKey(xlsRows(t)); }
+            else { const t = await f.text(); c = parseKey(t, 1) || rowsKey(t.split(/\r?\n/).map((l) => l.split(/[,;\t]/))); }
+            if (!c) throw "No answers found in the file. Check the format (1-A or ABCD…) or paste the key.";
+            kMsg(`${c} answers loaded — please review. ` + $("keyMsg").textContent);
+          } catch (err) { kMsg(typeof err === "string" ? err : "Couldn't read the file. Try another format or paste the key.", 1); }
+        });
+        $("clearKey").addEventListener("click", () => { S.key = S.key.map(() => null); S.keyRaw = null; buildKey(); render(); draw(); });
+        // key source tabs
+        document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+          document.querySelectorAll("[data-tab]").forEach((x) => { x.setAttribute("aria-pressed", x === b); x.setAttribute("aria-selected", x === b); });
+          document.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
+        }));
+
+        // ---------- canvas ----------
+        const manual = () => +$("rad").value;
+        const sens = () => +$("sen").value;
+        // block geometry in canvas px: option spacing, row pitch and radius (auto = 0.22 × spacing)
+        function geom(b) {
+          // the handles span the block's full printed rows (P), even when the test uses fewer
+          const W = K.cv.width, H = K.cv.height, [s, e] = blockQs(b), rows = Math.max(0, e - s), P = perBlock(), [tl, tr, bl] = K.h[b];
+          const p = (i) => i + (S.g ? Math.floor(i / S.g) * S.gap : 0); // row position in row-heights, plus group gaps
+          const sp = S.o > 1 ? Math.hypot((tr.x - tl.x) * W, (tr.y - tl.y) * H) / (S.o - 1) : 3 * manual();
+          const pitch = P > 1 ? Math.hypot((bl.x - tl.x) * W, (bl.y - tl.y) * H) / p(P - 1) : sp;
+          const R = $("radAuto").checked && S.o > 1 ? Math.max(2, 0.22 * sp) : manual();
+          return { s, rows, P, p, sp, pitch, R };
+        }
+        function centers() {
+          // returns [{q, o, x, y, R}] in canvas px, block by block, row by row
+          const out = [], W = K.cv.width, H = K.cv.height;
+          for (let b = 0; b < S.b; b++) {
+            const { s, rows, P, p, R } = geom(b), [tl, tr, bl, br] = K.h[b];
+            for (let r = 0; r < rows; r++) {
+              const v = P > 1 ? p(r) / p(P - 1) : 0;
+              for (let o = 0; o < S.o; o++) {
+                const u = S.o > 1 ? o / (S.o - 1) : 0;
+                const x = (1 - u) * (1 - v) * tl.x + u * (1 - v) * tr.x + (1 - u) * v * bl.x + u * v * br.x;
+                const y = (1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y + (1 - u) * v * bl.y + u * v * br.y;
+                out.push({ q: s + r, o, x: x * W, y: y * H, R });
+              }
+            }
+          }
+          return out;
+        }
+        // ---------- image sampling (grey levels, 0 = black) ----------
+        const med = (a) => { const s = [...a].sort((x, y) => x - y), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+        const N = 12, CS = Array.from({ length: N }, (_, k) => [Math.cos((k * 2 * Math.PI) / N), Math.sin((k * 2 * Math.PI) / N)]);
+        function px(x, y) { const W = K.base.width, H = K.base.height; return K.G[Math.min(H - 1, Math.max(0, Math.round(y))) * W + Math.min(W - 1, Math.max(0, Math.round(x)))]; }
+        function ring(x, y, r) { let s = 0; for (const [c, n] of CS) s += px(x + r * c, y + r * n); return s / N; }
+        function disk(x, y, r) {
+          let s = 0, c = 0; r = Math.max(1, Math.round(r));
+          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) { s += px(x + dx, y + dy); c++; }
+          return c ? s / c : 255;
+        }
+        // best circle centre within ±w px: dark rim and core against light paper just outside
+        function snap(x, y, w, R) {
+          let best = -1e9, bx = x, by = y;
+          for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) {
+            const cx = x + dx, cy = y + dy, out = ring(cx, cy, 1.4 * R);
+            const sc = out - (ring(cx, cy, 0.85 * R) + ring(cx, cy, R) + ring(cx, cy, 1.15 * R)) / 3 + 0.3 * (out - ring(cx, cy, 0.4 * R));
+            if (sc > best) { best = sc; bx = cx; by = cy; }
+          }
+          return { x: bx, y: by };
+        }
+        // circle score: light paper outside the ring, dark rim and core
+        const cs = (x, y, R) => ring(x, y, 1.6 * R) - (ring(x, y, R) + ring(x, y, 0.6 * R)) / 2;
+        // row tracking: each row moves as one, starting from the previous row's running offset
+        function locate() {
+          const C = centers(), out = [];
+          let i = 0;
+          for (let b = 0; b < S.b; b++) {
+            const { rows, sp, pitch, R } = geom(b), wx = Math.round(0.3 * sp), wy = Math.round(0.45 * pitch);
+            let ox = 0, oy = 0;
+            for (let r = 0; r < rows; r++, i += S.o) {
+              const row = C.slice(i, i + S.o);
+              let best = -1e9, bx = 0, by = 0;
+              for (let dy = -wy; dy <= wy; dy++) for (let dx = -wx; dx <= wx; dx++) {
+                let sc = -0.05 * (dx * dx + dy * dy);
+                for (const c of row) sc += cs(c.x + ox + dx, c.y + oy + dy, R);
+                if (sc > best) { best = sc; bx = dx; by = dy; }
+              }
+              ox += bx; oy += by;
+              row.forEach((c) => out.push({ ...c, x: c.x + ox, y: c.y + oy }));
+            }
+          }
+          return out;
+        }
+        // local paper brightness: 90th percentile just around the row
+        function paper(row, pad) {
+          const xs = row.map((c) => c.x), ys = row.map((c) => c.y), v = [];
+          for (let y = Math.min(...ys) - pad; y <= Math.max(...ys) + pad; y += 2) for (let x = Math.min(...xs) - pad; x <= Math.max(...xs) + pad; x += 2) v.push(px(x, y));
+          v.sort((a, b) => a - b);
+          return Math.max(1, v[Math.floor(v.length * 0.9)]);
+        }
+        // fraction of a disk's pixels darker than thr
+        function solid(x, y, r, thr) {
+          let n = 0, c = 0; r = Math.max(1, Math.round(r));
+          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) { c++; if (px(x + dx, y + dy) < thr) n++; }
+          return c ? n / c : 0;
+        }
+        const bil = (hs, u, v, W, H) => ({
+          x: ((1 - u) * (1 - v) * hs[0].x + u * (1 - v) * hs[1].x + (1 - u) * v * hs[2].x + u * v * hs[3].x) * W,
+          y: ((1 - u) * (1 - v) * hs[0].y + u * (1 - v) * hs[1].y + (1 - u) * v * hs[2].y + u * v * hs[3].y) * H,
+        });
+        // a student detail grid: rows of bubble centres, spacing and R = 0.32 × the smaller spacing
+        function igeom(k) {
+          const f = INFO[k], hs = SS.info[k], W = SS.cv.width, H = SS.cv.height;
+          const csp = Math.hypot((hs[1].x - hs[0].x) * W, (hs[1].y - hs[0].y) * H) / (f.c - 1);
+          const rsp = Math.hypot((hs[2].x - hs[0].x) * W, (hs[2].y - hs[0].y) * H) / (f.r - 1);
+          const rows = Array.from({ length: f.r }, (_, r) => Array.from({ length: f.c }, (_, c) => bil(hs, c / (f.c - 1), r / (f.r - 1), W, H)));
+          return { f, rows, csp, rsp, R: Math.max(1.5, 0.32 * Math.min(csp, rsp)) };
+        }
+        // row-wise tracker, then one decision per column: 1 hit = that character, 0 = blank, more = "?"
+        function readField(k) {
+          K = SS;
+          const { f, rows, csp, rsp, R } = igeom(k), wx = Math.max(1, Math.round(0.45 * csp)), wy = Math.max(1, Math.round(0.45 * rsp)), pos = [];
+          let ox = 0, oy = 0;
+          rows.forEach((row) => {
+            let best = -1e9, bx = 0, by = 0;
+            for (let dy = -wy; dy <= wy; dy++) for (let dx = -wx; dx <= wx; dx++) {
+              let sc = -0.05 * (dx * dx + dy * dy);
+              for (const c of row) sc += cs(c.x + ox + dx, c.y + oy + dy, R);
+              if (sc > best) { best = sc; bx = dx; by = dy; }
+            }
+            ox += bx; oy += by;
+            pos.push(row.map((c) => ({ x: c.x + ox, y: c.y + oy })));
+          });
+          let out = "";
+          for (let c = 0; c < f.c; c++) {
+            const d = pos.map((row) => { const p = row[c]; return 1 - disk(p.x, p.y, 0.7 * R) / Math.max(1, ring(p.x, p.y, 1.7 * R)); });
+            const m = med(d), hits = d.map((v, r) => (v > 0.25 && v - m > 0.2 ? r : -1)).filter((r) => r >= 0);
+            out += hits.length > 1 ? "?" : hits.length ? f.ch[hits[0]] : " ";
+          }
+          SS.ipos[k] = { pos, R };
+          return out;
+        }
+        function draw(k) {
+          if (!k) { draw(SS); draw(SK); return; }
+          if (!k.img) return;
+          K = k;
+          const cv = k.cv, ctx = k.ctx, W = cv.width, H = cv.height;
+          ctx.drawImage(k.base, 0, 0);
+          const lw = Math.max(1.5, W / 600);
+          const green = css("--fill-system-green"), red = css("--fill-system-red"), orange = css("--fill-system-orange"), grey = "rgba(130,130,130,0.95)";
+          (k.pos || centers()).forEach((c) => {
+            let col = "rgba(0,120,255,0.75)", w = lw;
+            if (k === SK) { if (S.key[c.q] === c.o) { col = green; w = lw * 2.2; } else if (S.keyRaw && S.keyRaw[c.q] < 0) { col = orange; w = lw * 2.2; } }
+            else if (S.ans) {
+              const a = S.ans[c.q], kk = S.key[c.q];
+              if (c.o === kk || a === c.o || (a != null && a < 0)) {
+                w = lw * 2.2;
+                if (a != null && a < 0) col = orange;
+                else if (a == null) col = grey;
+                else if (a === kk) col = green;
+                else col = c.o === kk ? grey : red;
+              } else col = "rgba(0,120,255,0.35)";
+            }
+            ctx.strokeStyle = col; ctx.lineWidth = w;
+            ctx.beginPath(); ctx.arc(c.x, c.y, c.R, 0, Math.PI * 2); ctx.stroke();
+          });
+          if (k.ipos) {
+            ctx.strokeStyle = "rgba(0,150,136,0.6)"; ctx.lineWidth = lw * 0.7;
+            for (const f in k.ipos) k.ipos[f].pos.forEach((row) => row.forEach((c) => { ctx.beginPath(); ctx.arc(c.x, c.y, k.ipos[f].R, 0, Math.PI * 2); ctx.stroke(); }));
+          }
+          if (!k.adj.open) return;
+          // handles: orange for answer blocks, teal for the student detail grids
+          const hr = Math.max(8, W / 90);
+          const quad = (hs, col, fill, label) => {
+            ctx.strokeStyle = col; ctx.lineWidth = lw;
+            ctx.beginPath(); ctx.moveTo(hs[0].x * W, hs[0].y * H); ctx.lineTo(hs[1].x * W, hs[1].y * H);
+            ctx.lineTo(hs[3].x * W, hs[3].y * H); ctx.lineTo(hs[2].x * W, hs[2].y * H); ctx.closePath(); ctx.stroke();
+            hs.forEach((h) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(h.x * W, h.y * H, hr, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+            ctx.fillStyle = col; ctx.font = `600 ${Math.round(hr * 1.4)}px sans-serif`;
+            ctx.fillText(label, hs[0].x * W - hr, hs[0].y * H - hr * 1.4);
+          };
+          k.h.forEach((hs, b) => quad(hs, "rgba(255,77,0,0.95)", "rgba(255,77,0,0.35)", "B" + (b + 1)));
+          if (k === SS) for (const f in SS.info) quad(SS.info[f], "rgba(0,150,136,0.95)", "rgba(0,150,136,0.3)", { name: "Name", mob: "Mobile", roll: "Roll" }[f]);
+        }
+
+        // ---------- loading a sheet: photo, or page 1 of a PDF via pdf.js ----------
+        const PDFW = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        const bad = (t) => `<span class="x-bad">${esc(t)}</span>`;
+        async function pdfPage(f) {
+          if (!window.pdfjsLib) throw new Error("pdf.js missing");
+          pdfjsLib.GlobalWorkerOptions.workerSrc = PDFW;
+          const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise, pg = await doc.getPage(1);
+          const vp = pg.getViewport({ scale: 1600 / pg.getViewport({ scale: 1 }).width }), c = document.createElement("canvas");
+          c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+          await pg.render({ canvasContext: g, viewport: vp }).promise;
+          return c;
+        }
+        const photo = (f) => new Promise((ok, no) => {
+          const r = new FileReader(); r.onerror = no;
+          r.onload = () => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = r.result; };
+          r.readAsDataURL(f);
+        });
+        async function loadSheet(k, f, out, keepH) {
+          const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+          out.textContent = isPdf ? "Rendering page 1 of the PDF…" : "Opening the photo…";
+          let src;
+          try { src = isPdf ? await pdfPage(f) : await photo(f); }
+          catch (e) { out.innerHTML = bad(isPdf ? "This PDF couldn't be opened here. Please upload a photo of the sheet instead." : "This file couldn't be opened. Please upload a JPG or PNG photo, or a PDF."); return false; }
+          await setImg(k, src, out, keepH);
+          return true;
+        }
+        // ---------- automatic answer-grid detection (omrAutoGrid) ----------
+        const NOGRID = "Could not detect the answer grid automatically. Please adjust the corners under Adjust alignment.";
+        // grey copy of the sheet at most 1800 px wide; corners come back as fractions, like the handles
+        function autoGrid(k) {
+          const W = k.base.width, H = k.base.height, sc = Math.min(1, 1800 / W);
+          const w = Math.max(1, Math.round(W * sc)), h = Math.max(1, Math.round(H * sc));
+          const c = document.createElement("canvas"); c.width = w; c.height = h;
+          const g = c.getContext("2d", { willReadFrequently: true });
+          g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(k.base, 0, 0, w, h);
+          const d = g.getImageData(0, 0, w, h).data, gray = new Uint8ClampedArray(w * h);
+          for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+          let r = null;
+          try { r = omrAutoGrid(gray, w, h, { blocks: S.b, rows: perBlock(), options: S.o, group: S.g }); } catch (e) { r = null; }
+          const okPt = (p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]);
+          if (!r || !Array.isArray(r.blocks) || r.blocks.length !== S.b || !r.blocks.every((q) => q && q.length === 4 && q.every(okPt))) return false;
+          const cl = (v) => Math.max(0, Math.min(1, v));
+          k.h = r.blocks.map((q) => q.map(([x, y]) => ({ x: cl(x / w), y: cl(y / h) })));
+          if (isFinite(r.gap)) { S.gap = r.gap; $("gap").value = Math.round(r.gap * 100) / 100; }
+          return true;
+        }
+        // runs detection after a short pause so the status shows; resolves true, false, or null when superseded
+        function detect(k, out) {
+          const tok = (k.tok = (k.tok || 0) + 1);
+          if (!S.batching) out.textContent = "Detecting answer grid…";
+          k.busy = new Promise((res) => setTimeout(() => {
+            if (tok !== k.tok || !k.img) return res(null);
+            K = k;
+            const ok = autoGrid(k);
+            k.gridOk = ok; k.ipos = null;
+            if (!S.batching) { k.pos = locate(); draw(k); } else k.pos = null;
+            res(ok);
+          }, 30));
+          return k.busy;
+        }
+        // put an image or canvas into a scanner; keepH keeps the current handles (batch and rotate) when detection fails
+        async function setImg(k, src, out, keepH, pre = "") {
+          const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, sc = Math.min(1, 1600 / w);
+          k.cv.width = k.base.width = Math.round(w * sc); k.cv.height = k.base.height = Math.round(h * sc);
+          k.bctx.fillStyle = "#fff"; k.bctx.fillRect(0, 0, k.base.width, k.base.height);
+          k.bctx.drawImage(src, 0, 0, k.base.width, k.base.height);
+          const d = k.bctx.getImageData(0, 0, k.base.width, k.base.height).data;
+          k.G = new Float32Array(k.base.width * k.base.height);
+          for (let i = 0; i < k.G.length; i++) k.G[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+          k.img = true; k.pos = null; k.ipos = null; k.done = false;
+          if (S.cap && !keepH) k.h = defH();
+          if (k === SS) { if (S.cap && !keepH) initInfo(); S.ans = null; S.scanned = false; $("got").hidden = true; if (!S.batching) render(); }
+          else { S.keyRaw = null; k.done = false; }
+          k.cv.hidden = false; k.empty.hidden = true;
+          if (!S.batching) draw(k);
+          const ok = await detect(k, out);
+          if (ok == null || S.batching) return ok;
+          out.textContent = pre + (ok ? "Answer grid detected. The rings show where each bubble will be read; if any sit off the bubbles, open Adjust alignment." : NOGRID);
+          return ok;
+        }
+        // several student sheets: the picker shows one at a time; Analyze all reads them all
+        S.files = [];
+        function addFiles(list) {
+          const fs = [...list].filter((f) => /^image\//.test(f.type) || f.type === "application/pdf" || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name));
+          if (!fs.length) return;
+          const start = S.files.length; S.files.push(...fs);
+          $("fList").innerHTML = S.files.map((f, i) => `<option value="${i}">${i + 1}. ${esc(f.name || "Camera photo")}</option>`).join("");
+          $("fList").value = start; $("fRow").hidden = false;
+          loadSheet(SS, S.files[start], $("stMsg"));
+        }
+        $("stFile").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+        $("stCam").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+        $("fList").addEventListener("change", (e) => loadSheet(SS, S.files[+e.target.value], $("stMsg"), true));
+        const dz = $("drop");
+        ["dragenter", "dragover"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.add("is-over"); }));
+        ["dragleave", "drop"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.remove("is-over"); }));
+        dz.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+        $("keyOmr").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadSheet(SK, f, $("keyMsg")); });
+        // rotate the loaded sheet 90° clockwise
+        function rotate(k, out) {
+          if (!k.img) { out.textContent = "Please upload the sheet first."; return; }
+          const c = document.createElement("canvas"); c.width = k.base.height; c.height = k.base.width;
+          const g = c.getContext("2d"); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(k.base, 0, 0);
+          setImg(k, c, out, false, "Rotated 90°. ");
+        }
+        $("rotS").addEventListener("click", () => rotate(SS, $("stMsg")));
+        $("rotK").addEventListener("click", () => rotate(SK, $("keyMsg")));
+
+        // dragging handles (mouse + touch via pointer events), only while Adjust alignment is open
+        [SS, SK].forEach((k) => {
+          const cv = k.cv;
+          const pt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, k: r.width }; };
+          cv.addEventListener("pointerdown", (e) => {
+            if (!k.img || !k.adj.open) return;
+            const p = pt(e), tol = 24 / p.k, all = k.h.flat().concat(k === SS ? Object.values(SS.info).flat() : []);
+            let best = null, bd = 1e9;
+            all.forEach((h) => { const d = Math.hypot(h.x - p.x, (h.y - p.y) * (cv.height / cv.width)); if (d < bd) { bd = d; best = h; } });
+            if (best && bd < tol) { k.drag = best; cv.setPointerCapture(e.pointerId); e.preventDefault(); }
+          });
+          cv.addEventListener("pointermove", (e) => {
+            if (!k.drag) return;
+            const p = pt(e);
+            k.drag.x = Math.max(0, Math.min(1, p.x)); k.drag.y = Math.max(0, Math.min(1, p.y)); k.pos = null; k.ipos = null;
+            if (!k.raf) k.raf = requestAnimationFrame(() => { k.raf = 0; draw(k); });
+          });
+          const stop = () => { k.drag = null; };
+          cv.addEventListener("pointerup", stop); cv.addEventListener("pointercancel", stop);
+          k.adj.addEventListener("toggle", () => draw(k));
+        });
+
+        function labels() {
+          const a = $("radAuto").checked; $("rad").disabled = a;
+          $("rV").textContent = a ? "auto (0.22 × spacing)" : manual() + " px"; $("sV").textContent = "margin " + Math.round(sens() / 2) + "%";
+        }
+        ["rad", "radAuto"].forEach((id) => $(id).addEventListener("input", () => { labels(); SS.pos = SK.pos = null; draw(); }));
+        $("sen").addEventListener("input", labels);
+        labels();
+
+        // ---------- scan ----------
+        // answers per question: option index, null = unanswered, -1 = multiple marked, -2 = invalid mark (cross/dot), -3 = needs review
+        // k.conf[q] = confidence % from the gap between the two darkest fills; k.sug[q] = the likely option of a Needs Review row
+        function scanSheet(k) {
+          K = k;
+          const t = sens() / 200, FLOOR = 0.18, P = (k.pos = locate()), res = new Array(S.n).fill(null);
+          k.conf = new Array(S.n).fill(null); k.sug = new Array(S.n).fill(null);
+          for (let i = 0; i < P.length; i += S.o) {
+            const row = P.slice(i, i + S.o), R = row[0].R, z = row[S.o - 1];
+            const pp = paper(row, (S.o > 1 ? Math.hypot(z.x - row[0].x, z.y - row[0].y) / (S.o - 1) : 3 * R) * 0.6);
+            const d = row.map((c) => Math.max(0, 1 - disk(c.x, c.y, 0.7 * R) / pp));
+            // share of the 0.75R disk darker than 0.6 × local paper
+            const fr = row.map((c) => solid(c.x, c.y, 0.75 * R, 0.6 * pp));
+            const darker = d.map((v, o) => v - med(d.filter((_, j) => j !== o)) > t);
+            const fill = d.map((v, o) => (darker[o] && v > FLOOR && fr[o] >= 0.55 ? o : -1)).filter((o) => o >= 0);
+            const part = d.some((_, o) => darker[o] && fr[o] >= 0.15 && fr[o] < 0.55);
+            const q = row[0].q, ord = d.map((_, o) => o).sort((x, y) => d[y] - d[x]), d1 = d[ord[0]], gp = d1 - (S.o > 1 ? d[ord[1]] : 0);
+            let a = fill.length > 1 ? -1 : fill.length ? fill[0] : part ? -2 : null;
+            // needs review: one fill close to the threshold or to the runner-up, or an empty row whose darkest bubble is nearly filled
+            if (a != null && a >= 0 && (d1 < FLOOR + 0.06 || gp < t + 0.06 || fr[a] < 0.65)) { k.sug[q] = a; a = -3; }
+            else if (a == null && darker[ord[0]] && d1 > FLOOR * 0.75) { k.sug[q] = ord[0]; a = -3; }
+            k.conf[q] = Math.round(100 * Math.max(0, Math.min(1, a == null ? 1 - d1 / FLOOR : gp / (t + 0.25))));
+            res[q] = a;
+          }
+          return res;
+        }
+        function readKey() {
+          const kr = scanSheet(SK);
+          S.keyRaw = kr; SK.done = true;
+          S.key = kr.map((o, q) => (o === -3 ? SK.sug[q] : o != null && o >= 0 && o < S.o ? o : null));
+          buildKey(); draw(SK);
+          const ng = kr.filter((o) => o != null && o < 0 && o !== -3).length;
+          $("keyMsg").textContent = `Key read from the OMR sheet: ${S.key.filter((x) => x != null).length} of ${S.n} answers` + (ng ? `; ${ng} neglected, left without a key` : "") + ". Review it under Type/paste.";
+        }
+        $("keyScan").addEventListener("click", async () => {
+          if (!SK.img) { $("keyMsg").textContent = "Please upload the key OMR sheet first."; return; }
+          if (SK.busy) await SK.busy;
+          readKey(); render();
+        });
+        function showCrop() {
+          const c = $("crop"), W = SS.base.width, h = Math.max(1, Math.round(SS.base.height * 0.33));
+          c.width = W; c.height = h; c.getContext("2d").drawImage(SS.base, 0, 0, W, h, 0, 0, W, h);
+        }
+        $("check").addEventListener("click", async () => {
+          const m = $("scanMsg");
+          if (!SS.img) { m.innerHTML = bad("Please upload the student's OMR sheet first (Step 1)."); return $("sheet").scrollIntoView({ behavior: "smooth" }); }
+          m.textContent = "Checking…";
+          await new Promise((r) => setTimeout(r, 30));
+          if (SS.busy) await SS.busy;
+          if (SK.busy) await SK.busy;
+          if (SK.img && !SK.done) readKey();
+          S.ans = scanSheet(SS); S.scanned = true; S.okq = new Set(); S.conf = SS.conf; S.sug = SS.sug;
+          if ($("readInfo").checked) {
+            SS.ipos = {};
+            $("stName").value = readField("name").replace(/\s+/g, " ").trim();
+            $("stRoll").value = readField("roll").replace(/\s/g, "");
+            $("stMob").value = readField("mob").replace(/\s/g, "");
+          } else SS.ipos = null;
+          showCrop(); $("got").hidden = false;
+          draw(); render();
+          m.textContent = S.key.some((x) => x != null) ? "Checked. See the result below." : "Answers read, but there is no answer key yet, so nothing is marked. Add the key in Step 2.";
+          $("result").scrollIntoView({ behavior: "smooth" });
+        });
+
+        // Auto-fit: detect the answer grid again; if that fails, refine the current corners to the nearest bubble centres
+        async function fit(k, out) {
+          if (!k.img) { out.textContent = "Please upload the sheet first."; return; }
+          const ok = await detect(k, out);
+          if (ok == null) return;
+          K = k;
+          const W = k.base.width, H = k.base.height;
+          if (!ok) k.h.forEach((hs, b) => {
+            if (geom(b).rows < 1) return;
+            for (let n = 0; n < 3; n++) {
+              const { sp, R } = geom(b), w = Math.max(1, Math.round(0.35 * sp));
+              hs.forEach((h) => { const s = snap(h.x * W, h.y * H, w, R); h.x = s.x / W; h.y = s.y / H; });
+            }
+          });
+          if (k === SS && $("readInfo").checked) for (const f in INFO) for (let n = 0; n < 3; n++) {
+            const { csp, rsp, R } = igeom(f), w = Math.max(1, Math.round(0.35 * Math.min(csp, rsp)));
+            SS.info[f].forEach((h) => { const s = snap(h.x * W, h.y * H, w, R); h.x = s.x / W; h.y = s.y / H; });
+          }
+          k.pos = locate(); k.ipos = null; draw(k);
+          out.textContent = ok ? "Answer grid detected and rows tracked. Check that the rings sit on the bubbles." : NOGRID;
+        }
+        $("fitS").addEventListener("click", () => fit(SS, $("stMsg")));
+        $("fitK").addEventListener("click", () => fit(SK, $("keyMsg")));
+
+        // copy the detected lists
+        function copy(id, btn) {
+          const t = $(id).textContent, done = () => { btn.textContent = "Copied"; setTimeout(() => (btn.textContent = "Copy"), 1500); };
+          const sel = () => { const r = document.createRange(); r.selectNodeContents($(id)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Selected, press Ctrl+C"; };
+          if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, sel); else sel();
+        }
+        const ST = { "-1": "Multiple Marked", "-2": "Invalid Mark", "-3": "Needs Review" };
+        const lab = (a) => (a == null ? "Unanswered" : a < 0 ? ST[a] : L[a]);
+        const list = (arr) => arr.map((a, q) => `Q${q + 1} ${lab(a)}`).join(", ");
+        // the detected answers as text: one "Q1. A" per line
+        const detText = () => (S.ans || []).map((a, q) => `Q${q + 1}. ${lab(a)}`).join("\n");
+        $("copyDet").addEventListener("click", (e) => {
+          const b = e.currentTarget, t = detText();
+          if (!t) return;
+          const done = () => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy all"), 1500); };
+          if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, () => (b.textContent = "Copy failed; use Download TXT")); else b.textContent = "Copy failed; use Download TXT";
+        });
+        $("copyKey").addEventListener("click", (e) => copy("detK", e.currentTarget));
+        $("dTxt").addEventListener("click", () => { if (need()) dl(new Blob([detText()], { type: "text/plain" }), fname("txt")); });
+        const csvQ = (s) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+        $("dCsv").addEventListener("click", () => {
+          if (!need()) return;
+          const lines = [["Q", "Subject", "Student", "Correct", "Status", "Confidence %", "Marks"].join(",")];
+          S.ans.forEach((a, q) => { const s = secOf(q), k = S.key[q]; lines.push([q + 1, csvQ(s ? s.n : ""), csvQ(lab(a)), k == null ? "" : L[k], stat(q), S.conf && S.conf[q] != null ? S.conf[q] : "", fmt(mkq(q, a))].join(",")); });
+          dl(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv" }), fname("csv"));
+        });
+
+        $("next").addEventListener("click", () => {
+          if (S.ans) save();
+          SS.img = false; SS.pos = null; SS.ipos = null; S.ans = null; S.scanned = false;
+          $("stFile").value = ""; ["stName", "stRoll", "stMob"].forEach((id) => ($(id).value = ""));
+          SS.cv.hidden = true; SS.empty.hidden = false; $("got").hidden = true;
+          $("stMsg").textContent = "Upload the next student's sheet."; $("scanMsg").textContent = "Reads the student sheet, and the key sheet if one was uploaded.";
+          render(); $("sheet").scrollIntoView({ behavior: "smooth" });
+        });
+
+        // ---------- result ----------
+        const fmt = (v) => (Math.round(v * 100) / 100).toString();
+        // status of question q: only an option matching the key is Correct
+        function stat(q, a = S.ans[q]) { const k = S.key[q]; return a == null ? "Unanswered" : a < 0 ? ST[a] : k == null ? "No key" : a === k ? "Correct" : "Incorrect"; }
+        function mkq(q, a) { const k = S.key[q], m = mark(); return k == null || (a != null && a < 0) ? 0 : a == null ? m.b : a === k ? cm(q) : m.w; }
+        // totals for one answer list, counting only questions with a key
+        function tally(ans) {
+          const T = { sc: 0, max: 0, c: 0, w: 0, b: 0, mul: 0, inv: 0, rev: 0, ng: 0, neg: 0 };
+          ans.forEach((a, q) => {
+            if (S.key[q] == null) return;
+            const mk = mkq(q, a), st = stat(q, a); T.max += cm(q); T.sc += mk;
+            if (st === "Correct") T.c++; else if (st === "Incorrect") { T.w++; if (mk < 0) T.neg -= mk; } else if (st === "Unanswered") T.b++;
+            else { T.ng++; T[a === -1 ? "mul" : a === -2 ? "inv" : "rev"]++; }
+          });
+          T.gross = T.sc + T.neg; T.att = T.c + T.w + T.ng;
+          T.pct = T.max ? Math.round((T.sc / T.max) * 1000) / 10 : 0;
+          T.acc = T.c + T.w ? Math.round((T.c / (T.c + T.w)) * 100) + "%" : "–";
+          return T;
+        }
+        const opts = (a, blank) => {
+          let s = `<option value="">${blank}</option>` + ["-1", "-2", "-3"].map((v) => `<option value="${v}"${a === +v ? " selected" : ""}>${ST[v]}</option>`).join("");
+          for (let o = 0; o < S.o; o++) s += `<option value="${o}"${a === o ? " selected" : ""}>${L[o]}</option>`;
+          return s;
+        };
+        function render() {
+          const ids = ["sScore", "sG", "sP", "sNeg", "sA", "sC", "sW", "sB", "sM", "sI", "sR", "sT"];
+          analysis();
+          S.tot = null;
+          if (!S.ans) {
+            ids.forEach((id) => ($(id).textContent = "–"));
+            $("rows").innerHTML = `<tr><td colspan="5" class="muted">Results appear here after Check OMR.</td></tr>`;
+            $("det").replaceChildren(); review();
+            return;
+          }
+          $("detK").textContent = list(S.key.map((x, q) => (x != null ? x : S.keyRaw && S.keyRaw[q] < 0 ? S.keyRaw[q] : null)));
+          let h = "", d = "";
+          for (let q = 0; q < S.n; q++) {
+            const a = S.ans[q], k = S.key[q], st = stat(q), s = secOf(q), cf = S.conf && S.conf[q] != null ? ` <small>${S.conf[q]}%</small>` : "";
+            const cls = st === "Correct" ? "x-r-ok" : st === "Incorrect" ? "x-r-bad" : "x-r-na";
+            h += `<tr class="${cls}" data-sub="${s ? esc(s.n) : ""}" data-st="${st}" data-q="${q + 1}"><th scope="row">${q + 1}</th><td><select class="x-mark" data-q="${q}" aria-label="Q${q + 1} student answer">${opts(a, "Unanswered")}</select></td><td>${k == null ? "–" : L[k]}</td><td>${st}${cf}</td><td class="num">${fmt(mkq(q, a))}</td></tr>`;
+            d += `<label class="x-qa" data-st="${a == null || a < 0 ? lab(a) : "A"}">Q${q + 1}.<select class="x-mark" data-q="${q}" aria-label="Q${q + 1} answer">${opts(a, "Unanswered")}</select></label>`;
+          }
+          const so = `<option value="">All</option>` + S.sec.map((s) => `<option>${esc(s.n)}</option>`).join("");
+          if ($("fSub").dataset.h !== so) { const v = $("fSub").value; $("fSub").innerHTML = so; $("fSub").dataset.h = so; $("fSub").value = S.sec.some((s) => s.n === v) ? v : ""; }
+          $("rows").replaceChildren(frag(h)); filt();
+          $("det").replaceChildren(frag(d));
+          const T = tally(S.ans);
+          $("sScore").textContent = `${fmt(T.sc)} / ${fmt(T.max)}`; $("sG").textContent = `${fmt(T.gross)} / ${fmt(T.max)}`;
+          $("sP").textContent = T.pct + "%"; $("sNeg").textContent = T.neg ? "−" + fmt(T.neg) : "0"; $("sA").textContent = T.acc;
+          $("sC").textContent = T.c; $("sW").textContent = T.w; $("sB").textContent = T.b; $("sM").textContent = T.mul; $("sI").textContent = T.inv; $("sR").textContent = T.rev; $("sT").textContent = T.att;
+          S.tot = T;
+          review();
+        }
+        // comparison table filters: subject, status, question number
+        function filt() {
+          const sb = $("fSub").value, st = $("fSt").value, qn = $("fQ").value.trim();
+          [...$("rows").rows].forEach((r) => { if (!r.dataset.q) return; r.hidden = (sb && r.dataset.sub !== sb) || (st && r.dataset.st !== st) || (qn && r.dataset.q !== qn); });
+        }
+        ["fSub", "fSt", "fQ"].forEach((id) => $(id).addEventListener("input", filt));
+        // change one answer from anywhere, record it, and recalculate
+        S.hist = []; S.okq = new Set();
+        function setAns(q, v, how) {
+          const from = S.ans[q];
+          if (from !== v) S.hist.unshift(`${new Date().toLocaleTimeString()} · Q${q + 1}: ${lab(from)} → ${lab(v)} (${how})`);
+          S.ans[q] = v; if (v == null || v >= 0) S.okq.add(q);
+          $("hist").innerHTML = S.hist.length ? S.hist.map((t) => `<li>${esc(t)}</li>`).join("") : "<li>No corrections yet.</li>";
+          render(); draw();
+        }
+        $("det").addEventListener("change", (e) => { const q = e.target.dataset.q; if (q != null && S.ans) setAns(+q, e.target.value === "" ? null : +e.target.value, "edited in list"); });
+        // review panel: a crop of each flagged row, its confidence, option buttons, Accept and Correct
+        function review() {
+          const qs = S.ans ? S.ans.map((a, q) => (a != null && a < 0 && !S.okq.has(q) ? q : -1)).filter((q) => q >= 0) : [];
+          $("revN").textContent = qs.length;
+          if (!qs.length) { $("rev").innerHTML = `<p class="x-msg">${S.ans ? "Nothing left to review." : "Flagged questions appear here after Check OMR."}</p>`; return; }
+          const pos = SS.pos || [];
+          $("rev").replaceChildren(frag(qs.map((q) => {
+            const sg = S.sug && S.sug[q] != null ? S.sug[q] : null, a = S.ans[q];
+            let b = `<div class="x-krow" role="group" aria-label="Q${q + 1} options">`;
+            for (let o = 0; o < S.o; o++) b += `<button class="x-opt" data-o="${o}" aria-pressed="${o === sg}">${L[o]}</button>`;
+            b += `<button class="btn" data-o="">Unanswered</button></div>`;
+            return `<div class="x-revi" data-q="${q}"><p><b>Q${q + 1}</b> · ${lab(a)}${sg != null ? " · likely " + L[sg] : ""} · Confidence ${S.conf && S.conf[q] != null ? S.conf[q] + "%" : "–"}</p><canvas aria-label="Scan of question ${q + 1}"></canvas>${b}<div class="links"><button class="btn" data-act="accept">Accept${sg != null ? " " + L[sg] : ""}</button><button class="btn" data-act="correct">Correct</button></div></div>`;
+          }).join("")));
+          [...$("rev").children].forEach((el) => {
+            const q = +el.dataset.q, row = pos.filter((c) => c.q === q), cv = el.querySelector("canvas");
+            if (!row.length || !SS.img) { cv.remove(); return; }
+            const R = row[0].R, x0 = Math.max(0, Math.min(...row.map((c) => c.x)) - 6 * R), x1 = Math.min(SS.base.width, Math.max(...row.map((c) => c.x)) + 2 * R);
+            const y0 = Math.max(0, row[0].y - 2 * R), hh = Math.min(SS.base.height - y0, 4 * R), sc = Math.max(1, 360 / (x1 - x0));
+            cv.width = Math.round((x1 - x0) * sc); cv.height = Math.round(hh * sc);
+            cv.getContext("2d").drawImage(SS.base, x0, y0, x1 - x0, hh, 0, 0, cv.width, cv.height);
+          });
+        }
+        $("rev").addEventListener("click", (e) => {
+          const it = e.target.closest(".x-revi"); if (!it) return;
+          const q = +it.dataset.q, ob = e.target.closest("[data-o]"), act = e.target.dataset.act;
+          if (ob) { it.querySelectorAll("[data-o]").forEach((x) => x.setAttribute("aria-pressed", x === ob)); return; }
+          if (act === "accept") {
+            const sg = S.sug && S.sug[q] != null ? S.sug[q] : null;
+            if (S.ans[q] === -3 && sg != null) setAns(q, sg, "accepted");
+            else { S.okq.add(q); S.hist.unshift(`${new Date().toLocaleTimeString()} · Q${q + 1}: ${lab(S.ans[q])} accepted`); $("hist").innerHTML = S.hist.map((t) => `<li>${esc(t)}</li>`).join(""); render(); }
+          } else if (act === "correct") {
+            const p = it.querySelector('[data-o][aria-pressed="true"]');
+            if (!p) { it.querySelector("p").insertAdjacentHTML("beforeend", " · <b>Pick an option first</b>"); return; }
+            setAns(q, p.dataset.o === "" ? null : +p.dataset.o, "corrected");
+          }
+        });
+        // ---------- analysis ----------
+        let chart = null;
+        function analysis() {
+          $("ana").hidden = !(S.ans && S.secOk);
+          S.R = null;
+          if ($("ana").hidden) return;
+          const m = mark(), neg = m.w < 0 ? -m.w : 0;
+          const R = S.sec.map((s) => {
+            const r = { n: esc(s.n), raw: s.n, tot: s.t - s.f + 1, c: 0, w: 0, b: 0, ng: 0, k: 0, wq: [] };
+            r.sc = 0; r.max = 0;
+            for (let q = s.f - 1; q < Math.min(s.t, S.n); q++) {
+              const k = S.key[q], a = S.ans[q]; if (k == null) continue; r.k++; r.sc += mkq(q, a); r.max += cm(q);
+              if (a == null) r.b++; else if (a < 0) r.ng++; else if (a === k) r.c++; else { r.w++; r.wq.push(q + 1); }
+            }
+            r.pct = r.max ? Math.round((r.sc / r.max) * 100) : 0;
+            r.acc = r.c + r.w ? Math.round((r.c / (r.c + r.w)) * 100) : null;
+            return r;
+          });
+          S.R = R;
+          $("secRows").innerHTML = R.map((r, i) => `<tr><th scope="row">${r.n}<small>Q${S.sec[i].f}–${S.sec[i].t}</small></th><td>${r.c}</td><td>${r.w}</td><td>${r.b}</td><td>${r.ng}</td><td class="num">${fmt(r.sc)}</td><td>${fmt(r.max)}</td><td class="${r.acc != null && r.acc < 60 ? "x-bad" : ""}">${r.acc == null ? "–" : r.acc + "%"}</td><td><span class="x-bar"><i style="width:${Math.max(0, Math.min(100, r.pct))}%"></i></span>${r.pct}%</td></tr>`).join("");
+          const fb = [], sorted = [...R].filter((r) => r.k).sort((a, b) => b.pct - a.pct);
+          if (sorted.length > 1) {
+            fb.push(`Strongest section: <b>${sorted[0].n}</b> (${sorted[0].pct}%)`);
+            fb.push(`Focus area: <b>${sorted.at(-1).n}</b> (${sorted.at(-1).pct}%)`);
+          }
+          R.forEach((r) => {
+            if (r.acc != null && r.acc < 60) fb.push(`<span class="x-bad">${r.n}: Accuracy below 60% (${r.acc}%) — needs revision</span>`);
+            if (r.k && r.b / r.k >= 0.25) fb.push(`${r.n}: Too many unattempted questions (${r.b} blank) — attempt more`);
+            if (neg && r.w >= 3 && r.w / (r.c + r.w) >= 0.3) fb.push(`${r.n}: Reduce guesswork: ${fmt(r.w * neg)} marks lost to negative marking`);
+          });
+          const lost = R.reduce((t, r) => t + r.w * neg, 0);
+          fb.push(neg ? `Total marks lost to negative marking: <b>${fmt(lost)}</b>` : "This scheme has no negative marking.");
+          if (fb.length === 1 && sorted.length < 2) fb.unshift("Everything looks good — keep it up.");
+          $("fb").innerHTML = fb.map((t) => `<li>${t}</li>`).join("");
+          $("wrongs").innerHTML = R.map((r) => `<div><h3>${r.n}</h3><p class="quote">${r.acc == null ? "–" : r.acc + "%"} accuracy</p><p>${fmt(r.sc)} / ${fmt(r.max)} marks · ${r.pct}%</p><p>Correct ${r.c} · Incorrect ${r.w} · Unanswered ${r.b} · Flagged ${r.ng}</p><p class="fineprint">${r.wq.length ? "Revise Q " + r.wq.join(", ") : "No incorrect answers"}</p></div>`).join("");
+          if (!chart) chart = new Chart($("secChart"), {
+            type: "bar", data: { labels: [], datasets: [{ label: "Score %", data: [] }] },
+            options: { indexAxis: "y", scales: { x: { ticks: { callback: (v) => v + "%" } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => c.raw + "%" } }, datalabels: { ...Hark.labels.values, formatter: (v) => v + "%" } } },
+          });
+          chart.data.labels = S.sec.map((s) => s.n); chart.data.datasets[0].data = R.map((r) => r.pct); chart.update();
+        }
+        $("rows").addEventListener("change", (e) => {
+          const q = e.target.dataset.q; if (q == null || !S.ans) return;
+          const v = e.target.value; setAns(+q, v === "" ? null : +v, "edited in table");
+        });
+
+        // ---------- download / share ----------
+        S.cls = [];
+        const msg = (t) => ($("shMsg").textContent = t);
+        const info = () => ({ t: $("tName").value.trim() || "OMR Test", n: $("stName").value.trim(), r: $("stRoll").value.trim(), m: $("stMob").value.trim(), d: $("eDate").value });
+        const safe = (s, d) => s.replace(/[^\w\-]+/g, "_").replace(/^_+|_+$/g, "") || d;
+        const fname = (x) => { const i = info(); return safe(i.t, "Test") + "_" + safe(i.n, "Student") + "." + x; };
+        const need = () => { if (!S.ans || !S.tot) { msg("Please scan an OMR sheet first."); return false; } return true; };
+        function dl(blob, name) {
+          const u = URL.createObjectURL(blob), a = document.createElement("a");
+          a.href = u; a.download = name; document.body.appendChild(a);
+          try { a.click(); } catch (e) { window.open(u, "_blank"); }
+          a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+          msg(`Downloading ${name}. If nothing appears, allow pop-ups for this page.`);
+        }
+        const row = (cells, b) => "<tr>" + cells.map((c) => `<td>${b ? "<b>" : ""}${esc(String(c ?? ""))}${b ? "</b>" : ""}</td>`).join("") + "</tr>";
+        const xls = (rows) => new Blob(["\ufeff<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><head><meta charset=\"utf-8\"></head><body><table border=\"1\">" + rows + "</table></body></html>"], { type: "application/vnd.ms-excel" });
+        const pct = (v) => (v == null ? "–" : v + "%");
+        const wrongQs = () => S.ans.map((a, q) => (S.key[q] != null && a != null && a >= 0 && a !== S.key[q] ? q + 1 : 0)).filter(Boolean);
+
+        $("dXls").addEventListener("click", () => { if (need()) dl(stXls(), fname("xls")); });
+        function stXls() {
+          const i = info(), T = S.tot, m = mark(), R = S.R || [], gap = "<tr><td></td></tr>";
+          let h = row([i.t], 1) + row(["Student", i.n]) + row(["Roll no.", i.r]) + row(["Mobile", i.m]) + row(["Exam date", i.d || new Date().toLocaleDateString()]) + gap;
+          h += row(["Summary"], 1) + row(["Score", fmt(T.sc) + " / " + fmt(T.max)]) + row(["Correct", T.c]) + row(["Wrong", T.w]) + row(["Blank", T.b]) + row(["Neglected", T.ng]) + row(["Accuracy", T.acc]) + gap;
+          if (R.length) h += row(["Subject", "Questions", "Correct", "Wrong", "Blank", "Neglected", "Marks", "Out of", "Accuracy", "Score %"], 1) + R.map((r) => row([r.raw, r.tot, r.c, r.w, r.b, r.ng, fmt(r.sc), fmt(r.max), pct(r.acc), r.pct + "%"])).join("") + gap;
+          h += row(["Q", "Subject", "Marked", "Key", "Status", "Marks"], 1);
+          for (let q = 0; q < S.n; q++) {
+            const a = S.ans[q], k = S.key[q], s = S.sec.find((s) => q + 1 >= s.f && q + 1 <= s.t);
+            h += row([q + 1, s ? s.n : "", lab(a), k == null ? "–" : L[k], stat(q), fmt(mkq(q, a))]);
+          }
+          return xls(h);
+        }
+
+        function save() {
+          if (!need()) return;
+          const i = info(), e = { ref: S.ans, n: i.n, r: i.r, m: i.m, sc: fmt(S.tot.sc), max: fmt(S.tot.max), c: S.tot.c, w: S.tot.w, b: S.tot.b, ng: S.tot.ng, sec: {} };
+          (S.R || []).forEach((r) => (e.sec[r.raw] = fmt(r.sc)));
+          const j = S.cls.findIndex((x) => x.ref === S.ans);
+          j >= 0 ? (S.cls[j] = e) : S.cls.push(e);
+          $("dCls").textContent = `Class Excel (${S.cls.length})`;
+          msg(`${i.n || "Student"} saved. ${S.cls.length} student(s) in the class list.`);
+        }
+        $("dSave").addEventListener("click", save);
+        $("dCls").addEventListener("click", () => {
+          if (!S.cls.length) return msg("No students saved yet. Press Save student or Next student.");
+          const secs = [...new Set(S.cls.flatMap((e) => Object.keys(e.sec)))];
+          const h = row([info().t + " · Class result"], 1) + row(["Name", "Roll", "Mobile", "Score", "Out of", "Correct", "Wrong", "Blank", "Neglected", ...secs], 1) + S.cls.map((e) => row([e.n, e.r, e.m, e.sc, e.max, e.c, e.w, e.b, e.ng, ...secs.map((s) => e.sec[s] ?? "–")])).join("");
+          dl(xls(h), safe(info().t, "Test") + "_Class.xls");
+        });
+
+        $("dPdf").addEventListener("click", () => { if (need()) window.print(); });
+        window.addEventListener("beforeprint", () => {
+          const i = info();
+          $("pInfo").innerHTML = `<b>${esc(i.t)}</b> · Student: ${esc(i.n || "–")} · Roll: ${esc(i.r || "–")} · ${new Date().toLocaleDateString()}`;
+        });
+
+        function png(cb) {
+          const i = info(), T = S.tot, R = (S.R || []).filter((r) => r.k), W = 1080, wq = wrongQs();
+          const c = document.createElement("canvas"), g = c.getContext("2d"), F = (s, w) => `${w || 400} ${s}px Geist, system-ui, sans-serif`;
+          // wrong list: wrapped, capped at 6 lines so the card stays short
+          g.font = F(26); let wl = wq.length ? wrap(g, "Q " + wq.join(", "), W - 128) : [];
+          if (wl.length > 6) { wl = wl.slice(0, 5); const shown = wl.join(" ").match(/\d+/g).length; wl.push(`… and ${wq.length - shown} more (see the PDF or Excel)`); }
+          const H = 580 + R.length * 72 + (wl.length ? 90 + wl.length * 38 : 0);
+          c.width = W; c.height = H;
+          g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#f2f2f2"; g.beginPath(); g.roundRect(48, 190, W - 96, 190, 32); g.fill();
+          g.fillStyle = "#111"; g.font = F(46, 600); g.fillText(i.t, 64, 96);
+          g.fillStyle = "#555"; g.font = F(30); g.fillText(`${i.n || "Student"}${i.r ? " · Roll " + i.r : ""}`, 64, 148);
+          g.fillStyle = "#111"; g.font = F(88, 600); g.fillText(`${fmt(T.sc)} / ${fmt(T.max)}`, 88, 300);
+          g.fillStyle = "#555"; g.font = F(28); g.fillText("Total score", 88, 348);
+          g.textAlign = "right"; g.fillStyle = "#111"; g.font = F(56, 600); g.fillText(T.acc, W - 88, 290);
+          g.fillStyle = "#555"; g.font = F(28); g.fillText(`Accuracy · ✔ ${T.c}  ✘ ${T.w}  – ${T.b}${T.ng ? "  Neglected " + T.ng : ""}`, W - 88, 340); g.textAlign = "left";
+          let y = 460;
+          R.forEach((r) => {
+            g.fillStyle = "#111"; g.font = F(30, 500); g.fillText(r.raw.slice(0, 18), 64, y);
+            g.fillStyle = "#e4e4e4"; g.beginPath(); g.roundRect(400, y - 22, 460, 20, 10); g.fill();
+            g.fillStyle = "#111"; g.beginPath(); g.roundRect(400, y - 22, Math.max(4, 4.6 * Math.max(0, Math.min(100, r.pct))), 20, 10); g.fill();
+            g.textAlign = "right"; g.font = F(28); g.fillText(`${r.pct}% · ${fmt(r.sc)}`, W - 64, y); g.textAlign = "left";
+            y += 72;
+          });
+          const s = [...R].sort((a, b) => a.pct - b.pct);
+          g.font = F(30, 600); g.fillStyle = "#c62828";
+          g.fillText(s.length > 1 ? `Focus area: ${s[0].raw} (${s[0].pct}%)` : "Focus area: revise the wrong questions", 64, y + 20);
+          if (wl.length) {
+            g.fillStyle = "#111"; g.font = F(30, 600); g.fillText(`Wrong questions (${wq.length})`, 64, y + 90);
+            g.fillStyle = "#555"; g.font = F(26); wl.forEach((l, k) => g.fillText(l, 64, y + 136 + k * 38));
+          }
+          g.fillStyle = "#888"; g.font = F(24); g.fillText("OMR Answer Checker · " + new Date().toLocaleDateString(), 64, H - 40);
+          c.toBlob(cb, "image/png");
+        }
+        $("dPng").addEventListener("click", () => { if (need()) png((b) => dl(b, fname("png"))); });
+        let canShare = false;
+        try { canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File([""], "a.png", { type: "image/png" })] })); } catch (e) {}
+        if (!canShare) $("dShare").hidden = true;
+        $("dShare").addEventListener("click", () => {
+          if (!need()) return;
+          png((b) => navigator.share({ files: [new File([b], fname("png"), { type: "image/png" })], title: info().t }).catch(() => msg("Sharing failed. Download the file and send it manually.")));
+        });
+
+        // ---------- PDF report (canvas → JPEG pages → minimal PDF) ----------
+        function wrap(g, t, w) {
+          const out = []; let l = "";
+          t.split(" ").forEach((wd) => { const s = l ? l + " " + wd : wd; if (l && g.measureText(s).width > w) { out.push(l); l = wd; } else l = s; });
+          return out.concat(l);
+        }
+        function paint(g, W) {
+          const i = info(), T = S.tot, R = S.R || [], P = 80, brk = [];
+          const F = (s, w) => (g.font = `${w || 400} ${s}px Geist, system-ui, sans-serif`);
+          let y = 20;
+          const text = (t, s, w, col) => { F(s, w); g.fillStyle = col || "#111"; wrap(g, t, W - 2 * P).forEach((l) => { y += s * 1.5; g.fillText(l, P, y); brk.push(y + s * 0.5); }); };
+          const head = (t) => { y += 30; text(t, 34, 600); y += 8; };
+          text(i.t + " — Analysis report", 48, 600);
+          text(`Student: ${i.n || "–"} · Roll no.: ${i.r || "–"}${i.m ? " · Mobile: " + i.m : ""} · ${new Date().toLocaleDateString()}`, 26, 400, "#555");
+          y += 30; g.fillStyle = "#f2f2f2"; g.beginPath(); g.roundRect(P, y, W - 2 * P, 190, 28); g.fill();
+          g.fillStyle = "#111"; F(80, 600); g.fillText(`${fmt(T.sc)} / ${fmt(T.max)}`, P + 40, y + 105);
+          g.fillStyle = "#555"; F(26); g.fillText("Total score", P + 40, y + 155);
+          g.textAlign = "right"; g.fillStyle = "#111"; F(56, 600); g.fillText(T.acc, W - P - 40, y + 95);
+          g.fillStyle = "#555"; F(26); g.fillText(`Accuracy · Correct ${T.c} · Wrong ${T.w} · Blank ${T.b} · Neglected ${T.ng}`, W - P - 40, y + 150); g.textAlign = "left";
+          y += 190; brk.push(y + 10);
+          if (R.length) {
+            head("Section analysis");
+            const cols = ["Subject", "Correct", "Wrong", "Blank", "Neglected", "Marks", "Out of", "Accuracy", "Score %"], cw = (W - 2 * P - 280) / 8;
+            const line = (cells, b) => {
+              y += 52; F(24, b ? 600 : 400); g.fillStyle = "#111";
+              cells.forEach((c, k) => { g.textAlign = k ? "right" : "left"; g.fillText(String(c).slice(0, k ? 9 : 20), k ? P + 280 + cw * k : P, y - 18); });
+              g.textAlign = "left"; g.fillStyle = "#ddd"; g.fillRect(P, y, W - 2 * P, 2); brk.push(y + 4);
+            };
+            line(cols, 1);
+            R.forEach((r) => line([r.raw, r.c, r.w, r.b, r.ng, fmt(r.sc), fmt(r.max), pct(r.acc), r.pct + "%"]));
+          }
+          const fb = [...$("fb").children].map((li) => li.textContent);
+          if (fb.length) { head("Feedback"); fb.forEach((t) => text("• " + t, 26)); }
+          head("Wrong questions to revise");
+          // each list wraps line by line; every line is a page break point, so long lists split across pages
+          (R.length ? R.map((r) => [r.raw, r.wq]) : [["All", wrongQs()]]).forEach(([n, wq]) => text(`${n} (${wq.length}): ${wq.length ? "Q " + wq.join(", ") : "No mistakes"}`, 26));
+          y += 50; text("OMR Answer Checker", 22, 400, "#888");
+          return { h: Math.ceil(y + 40), brk };
+        }
+        async function pdf() {
+          const W = 1240, PH = 1754, M = 60, m = paint(document.createElement("canvas").getContext("2d"), W);
+          const src = document.createElement("canvas"); src.width = W; src.height = m.h;
+          const g = src.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, m.h); paint(g, W);
+          const cuts = []; let s = 0;
+          while (s < m.h) { let e = s + PH - 2 * M; if (e < m.h) e = m.brk.filter((v) => v > s + 300 && v <= e).pop() || e; else e = m.h; cuts.push([s, e]); s = e; }
+          const parts = [], off = []; let len = 0;
+          const put = (x) => { parts.push(x); len += x.length; };
+          const obj = (n, d, st) => { off[n] = len; put(`${n} 0 obj\n${d}\n`); if (st) { put("stream\n"); put(st); put("\nendstream\n"); } put("endobj\n"); };
+          put("%PDF-1.4\n");
+          obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+          obj(2, `<< /Type /Pages /Count ${cuts.length} /Kids [${cuts.map((_, k) => 3 + 3 * k + " 0 R").join(" ")}] >>`);
+          for (let k = 0; k < cuts.length; k++) {
+            const [a, b] = cuts[k], p = document.createElement("canvas"), pg = p.getContext("2d"), n = 3 + 3 * k;
+            p.width = W; p.height = PH; pg.fillStyle = "#fff"; pg.fillRect(0, 0, W, PH); pg.drawImage(src, 0, a, W, b - a, 0, M, W, b - a);
+            const jpg = new Uint8Array(await (await new Promise((r) => p.toBlob(r, "image/jpeg", 0.85))).arrayBuffer());
+            const cs = "q 595.28 0 0 841.89 0 0 cm /Im0 Do Q";
+            obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+            obj(n + 1, `<< /Length ${cs.length} >>`, cs);
+            obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${PH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
+          }
+          const x = len, N = off.length;
+          put(`xref\n0 ${N}\n0000000000 65535 f \n` + off.slice(1).map((o) => String(o).padStart(10, "0") + " 00000 n \n").join(""));
+          put(`trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`);
+          return new Blob(parts, { type: "application/pdf" });
+        }
+        $("dPdfDl").addEventListener("click", async () => { if (need()) dl(await pdf(), fname("pdf")); });
+
+        // ---------- WhatsApp ----------
+        const ic = document.querySelector(".x-wai").outerHTML;
+        document.querySelector('[data-wa="xls"]').innerHTML = ic + "WhatsApp – Excel";
+        document.querySelector('[data-wa="png"]').innerHTML = ic + "WhatsApp – Image";
+        const make = { pdf, xls: async () => stXls(), png: () => new Promise((r) => png(r)) };
+        $("wa").addEventListener("click", async (e) => {
+          const b = e.target.closest("[data-wa]"); if (!b || !need()) return;
+          const k = b.dataset.wa, i = info(), T = S.tot, blob = await make[k](), name = fname(k), file = new File([blob], name, { type: blob.type });
+          const sum = `${i.n || "Student"} – Score ${fmt(T.sc)}/${fmt(T.max)}, Accuracy ${T.acc}`;
+          try { if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], title: i.t, text: sum }); }
+          catch (err) { if (err.name === "AbortError") return; }
+          dl(blob, name);
+          window.open("https://wa.me/?text=" + encodeURIComponent(sum), "_blank", "noopener");
+          msg("File downloaded — attach it in WhatsApp (direct file sharing works on mobile browsers).");
+        });
+
+        // ---------- batch: every uploaded sheet, read with the same handles ----------
+        S.batch = [];
+        $("analyzeAll").addEventListener("click", async () => {
+          const out = $("stMsg");
+          if (!S.files.length) { out.textContent = "Please upload sheets first."; return; }
+          if (SK.busy) await SK.busy;
+          if (!S.key.some((x) => x != null) && SK.img && !SK.done) readKey();
+          let nf = 0;
+          const keepS = SS.h.map((hs) => hs.map((h) => ({ ...h }))), keepI = JSON.parse(JSON.stringify(SS.info)), cur = +$("fList").value || 0;
+          S.batch = []; S.batching = true;
+          for (let i = 0; i < S.files.length; i++) {
+            out.textContent = `Analyzing ${i + 1} of ${S.files.length}…`;
+            await new Promise((r) => setTimeout(r, 20));
+            SS.h = keepS.map((hs) => hs.map((h) => ({ ...h }))); SS.info = JSON.parse(JSON.stringify(keepI));
+            const ok = await loadSheet(SS, S.files[i], out, true), f = S.files[i].name || `Sheet ${i + 1}`;
+            if (!ok) { S.batch.push({ f, err: true }); continue; }
+            if (!SS.gridOk) nf++;
+            S.batch.push({ f, ...tally(scanSheet(SS)) });
+          }
+          S.batching = false;
+          SS.h = keepS; SS.info = keepI;
+          await loadSheet(SS, S.files[cur], out, true);
+          $("bRows").innerHTML = S.batch.map((b) => b.err ? `<tr><th scope="row">${esc(b.f)}</th><td colspan="8" class="muted">Could not be opened</td></tr>`
+            : `<tr><th scope="row">${esc(b.f)}</th><td class="num">${fmt(b.sc)} / ${fmt(b.max)}</td><td>${b.pct}%</td><td>${b.c}</td><td>${b.w}</td><td>${b.b}</td><td>${b.mul}</td><td>${b.inv}</td><td>${b.rev}</td></tr>`).join("");
+          $("batch").hidden = false;
+          out.textContent = `Analyzed ${S.batch.length} sheet${S.batch.length > 1 ? "s" : ""} with automatic grid detection.` + (nf ? ` The grid could not be detected on ${nf} sheet${nf > 1 ? "s" : ""}, which were read with the current handles.` : "") + (S.key.some((x) => x != null) ? "" : " There is no answer key yet, so nothing is marked.");
+        });
+        $("bCsv").addEventListener("click", () => {
+          if (!S.batch.length) return;
+          const lines = [["File", "Final score", "Out of", "Percent", "Correct", "Incorrect", "Unanswered", "Multiple", "Invalid", "Review", "Attempted", "Negative deduction"].join(",")];
+          S.batch.forEach((b) => lines.push(b.err ? [csvQ(b.f), "Could not be opened"].join(",") : [csvQ(b.f), fmt(b.sc), fmt(b.max), b.pct, b.c, b.w, b.b, b.mul, b.inv, b.rev, b.att, fmt(b.neg)].join(",")));
+          dl(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv" }), safe(info().t, "Test") + "_Batch.csv");
+          $("stMsg").textContent = "Batch CSV downloaded.";
+        });
+
+        readSetup();
+      })();
+    </script>
+  </body>
+</html>
