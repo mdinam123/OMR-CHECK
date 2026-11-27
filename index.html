@@ -1198,6 +1198,11 @@ if (typeof module !== 'undefined') module.exports = { omrAutoGrid, omrAutoGridCo
           for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
           let r = null;
           try { r = omrAutoGrid(gray, w, h, { blocks: S.b, rows: perBlock(), options: S.o, group: S.g, gaps: $("preset").value === "mls" ? [S.gap] : undefined }); } catch (e) { r = null; }
+          // a saved Rows per group or Group gap may not suit the sheet: on a 5 × 30 sheet also try boxed groups of 5 and keep the better fit
+          if (S.b === 5 && perBlock() === 30 && (S.g !== 5 || !(S.gap > 0.5))) {
+            let r2 = null; try { r2 = omrAutoGrid(gray, w, h, { blocks: 5, rows: 30, options: S.o, group: 5 }); } catch (e) { r2 = null; }
+            if (r2 && Array.isArray(r2.blocks) && (!r || !(r.cover >= r2.cover - 0.02))) { r = r2; S.g = 5; $("rpg").value = 5; }
+          }
           const okPt = (p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]);
           if (!r || !Array.isArray(r.blocks) || r.blocks.length !== S.b || !r.blocks.every((q) => q && q.length === 4 && q.every(okPt))) return false;
           const cl = (v) => Math.max(0, Math.min(1, v));
